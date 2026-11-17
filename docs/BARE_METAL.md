@@ -14,6 +14,8 @@
     cd ~/lobiq
     cmake --preset native && cmake --build build/native && ctest --test-dir build/native
     cmake -S fpga -B build/fpga && cmake --build build/fpga && build/fpga/itch_rtl_test
+    # or let the main tree do it: with verilator on PATH, `ctest` in build/release runs itch_rtl
+    # alongside the C++ suite (CMakeLists.txt adds fpga/ when it finds a simulator)
 
 Nasdaq days used by the benchmarks (public, about 5-10 GB each):
 

@@ -4,6 +4,7 @@
 // the PnL identity is checked after every event.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -68,6 +69,10 @@ struct View {
     const std::vector<Working>& working;
     bool quoting;  // false outside the trading window and once flattening has begun
     std::int64_t pnl;  // the run's total PnL now, micro-dollars: a reward signal, not a latency-delayed view
+    // The market's own printed volume so far (our fills excluded) and its notional in
+    // micro-dollars: what POV sizes on and the report prices implementation shortfall against.
+    std::uint64_t market_volume;
+    std::int64_t market_notional;
 };
 
 // What the strategy wants: resting quotes per side (qty 0 for none) and an optional take.
@@ -81,7 +86,18 @@ struct Summary {
     std::int64_t total = 0, spread = 0, inventory_pnl = 0, fees = 0, adverse = 0;
     std::int64_t end_inventory = 0, max_abs_inventory = 0, volume = 0;
     std::uint64_t fills = 0, orders = 0, cancels = 0, rejects = 0, events = 0;
+    // Rejects by pre-trade check, same order as backtest::Reject (none, position, size, collar,
+    // throttle, killed). A storm of one reason says the strategy ignored a limit, not the market.
+    std::array<std::uint64_t, 6> rejects_by{};
+    // True once the pre-trade loss kill switch tripped: the parent did not finish, so execution
+    // numbers describe a stopped run, not a schedule.
+    bool killed = false;
     std::uint64_t fills_during_cancel = 0;  // fills that arrived while our cancel was in flight
+    // Execution quality of the window [start_ns, end_ns]: the mid when it opened (micro-dollars)
+    // and the market's printed volume and notional inside it (docs/METHODS.md "Implementation
+    // shortfall"). Zero when no mid printed, which the report prints as no execution numbers.
+    std::int64_t arrival_mid = 0;
+    std::int64_t market_volume = 0, market_notional = 0;
     engine::Divergence divergence;
     std::vector<std::int64_t> minute_pnl;  // total PnL at the end of each minute of the window
     std::vector<std::uint64_t> fill_ts;
@@ -141,6 +157,9 @@ class Backtest {
         sum_.volume = acct_.volume();
         sum_.fills = acct_.fills();
         sum_.divergence = x_.divergence();
+        for (int r = 0; r < static_cast<int>(sum_.rejects_by.size()); ++r)
+            sum_.rejects_by[static_cast<std::size_t>(r)] = risk_.count(static_cast<Reject>(r));
+        sum_.killed = risk_.killed();
         return sum_;
     }
 
@@ -170,10 +189,26 @@ class Backtest {
             acct_.mid(b.bid_px, b.ask_px, ts);
             last_ = b;
         }
+        execution_window(ts);
         if (c_.check_identity && !acct_.identity_holds())
             throw std::logic_error("PnL identity broken");
         while (ts >= c_.start_ns && ts <= c_.end_ns && minute_end() <= ts) {
             sum_.minute_pnl.push_back(acct_.total_pnl());
+        }
+    }
+
+    // The window opens at the first mid on or after start_ns: that mid is the arrival price, and
+    // the market's printed volume from there to now is what POV chases and the report divides by.
+    void execution_window(std::uint64_t ts) {
+        if (!opened_ && ts >= c_.start_ns && acct_.mid_micro() > 0) {
+            opened_ = true;
+            sum_.arrival_mid = acct_.mid_micro();
+            volume_at_open_ = x_.traded_volume();
+            notional_at_open_ = x_.traded_notional();
+        }
+        if (opened_ && ts <= c_.end_ns) {
+            sum_.market_volume = static_cast<std::int64_t>(x_.traded_volume() - volume_at_open_);
+            sum_.market_notional = x_.traded_notional() - notional_at_open_;
         }
     }
 
@@ -237,9 +272,12 @@ class Backtest {
         mf_->row(0, mf_->last_event().ts, row_.data());
         const bool quoting = now >= c_.start_ns && now < c_.stop_ns && !risk_.killed();
         const View v{now,        mf_->book(0), row_.data(), row_.size(), mf_->symbol(0).mid(),
-                     inventory_, working_,     quoting,       acct_.total_pnl()};
+                     inventory_, working_,     quoting,       acct_.total_pnl(),
+                     x_.traded_volume(),       x_.traded_notional()};
         Desired d;
-        if (now >= c_.start_ns && now < c_.end_ns) {
+        // A killed risk layer rejects every order, so planning one only inflates the reject count:
+        // the run is frozen, and what is left working is left to settle.
+        if (now >= c_.start_ns && now < c_.end_ns && !risk_.killed()) {
             if (quoting)
                 s_.decide(v, d);
             else
@@ -391,6 +429,9 @@ class Backtest {
     std::uint64_t next_tag_ = 0, now_ = 0;
     std::uint32_t hysteresis_ = 0;
     std::uint64_t max_ref_ = 0;
+    bool opened_ = false;                     // the arrival price is known
+    std::uint64_t volume_at_open_ = 0;        // market volume when the window opened
+    std::int64_t notional_at_open_ = 0;       // and its notional, micro-dollars
     book::Bbo last_{};
     Summary sum_;
 };

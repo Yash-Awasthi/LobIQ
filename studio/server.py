@@ -2,14 +2,20 @@
 
 It runs scripts/lobiq as jobs (argument lists, never a shell), streams their output, and reads the
 stores, live runs and reports on disk. Only loopback Host names are answered, and state-changing
-requests must be same-origin JSON, so other web pages cannot drive it.
+requests must be same-origin JSON, so other web pages cannot drive it. A same-origin-ish page that
+can still address 127.0.0.1 (a hostile tab, a proxied preview) is stopped by a capability token: one
+random value per process, delivered only in the page the server itself renders, required on every
+mutation.
 """
 
 import argparse
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -30,6 +36,13 @@ OUT = os.path.join(ROOT, "out")
 TREES = {"reports": REPORTS, "out": OUT, "live": os.path.join(DATA, "live")}
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
 
+# One capability token per process. It is not a secret from the person at the keyboard — the page the
+# server renders carries it — it is a secret from every other page in the browser, which cannot read a
+# response it did not get cross-origin permission for. Minted with `secrets`, so it is not guessable
+# and not stable across restarts: a stale tab gets 401 and has to reload.
+TOKEN = secrets.token_urlsafe(32)
+TOKEN_META = '<meta name="lobiq-token" content="{}">'
+
 DAY = r"(?:S\d{6}|\d{4}-\d{2}-\d{2})"
 SYM = r"[A-Z0-9.]{1,8}"
 PATTERNS = {
@@ -37,7 +50,7 @@ PATTERNS = {
     "days": re.compile(rf"^{DAY}(?:,{DAY})*$"),
     "symbols": re.compile(rf"^{SYM}(?:,{SYM})*$"),
     "symbol": re.compile(rf"^{SYM}$"),
-    "strategy": re.compile(r"^[a-z_][a-z0-9_]*(?::[A-Za-z0-9_.]+)?$"),
+    "strategy": re.compile(r"^[a-z_][a-z0-9_]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"),
     "param": re.compile(r"^[a-z_][a-z0-9_]*=[0-9eE.+\-]+$"),
     "sweep": re.compile(r"^[a-z_][a-z0-9_]*=[0-9eE.+\-]+(?:,[0-9eE.+\-]+)*$"),
     "pairs": re.compile(rf"^{SYM}:{SYM}(?::-1)?(?:,{SYM}:{SYM}(?::-1)?)*$"),
@@ -79,6 +92,37 @@ def field(spec, name, kind, required=True):
     return v
 
 
+def inside(base, name, what):
+    """A file name that must land inside `base`, or BadRequest. Three ways to leave a directory, and the
+    name pattern alone stops only the first: `..` components, an absolute path, and a symlink that a
+    file inside the directory points through. The realpath test covers all three."""
+    if not name or os.path.isabs(name) or ".." in name.replace("\\", "/").split("/"):
+        raise BadRequest(f"bad {what}: {name!r} leaves its directory")
+    b = os.path.realpath(base)
+    p = os.path.realpath(os.path.join(b, name))
+    if not p.startswith(b + os.sep):
+        raise BadRequest(f"bad {what}: {name!r} resolves outside {os.path.basename(base)}")
+    return p
+
+
+def names_in_catalog(kind):
+    """The names the catalog offers for a strategy or quoter, read from the file every start, so a name
+    the tools do not have is refused here instead of dying inside the tool with a usage error."""
+    with open(os.path.join(HERE, "catalog.json"), encoding="utf-8") as f:
+        return {e["name"] for e in json.load(f)[kind]}
+
+
+def enum(name, value, kind):
+    """A strategy or quoter name must be one the catalog lists. The prefixed families (`alpha:`, `dp:`,
+    `ext:`) carry a file name after the colon and are checked by `inside`, so only the bare name is
+    compared here."""
+    if ":" in value:
+        return value
+    if value not in names_in_catalog(kind):
+        raise BadRequest(f"unknown {name} {value!r}")
+    return value
+
+
 def strings(spec, name, kind):
     vs = spec.get(name) or []
     if not isinstance(vs, list) or len(vs) > 32:
@@ -94,9 +138,9 @@ def lobiq_args(spec):
     kind = spec.get("kind")
     opt = lambda *xs: [x for x in xs if x]
     if kind == "backtest":
-        strategy = field(spec, "strategy", "strategy")
+        strategy = enum("strategy", field(spec, "strategy", "strategy"), "strategies")
         if strategy.startswith("alpha:"):  # a model the alpha tool saved, by file name only
-            strategy = "alpha:" + os.path.join(MODELS, strategy[len("alpha:"):])
+            strategy = "alpha:" + inside(MODELS, strategy[len("alpha:"):], "model")
         args = ["backtest", field(spec, "day", "day"), field(spec, "symbols", "symbols"), strategy]
         args += strings(spec, "params", "param")
         for s in strings(spec, "sweeps", "sweep"):
@@ -126,7 +170,8 @@ def lobiq_args(spec):
         return args + (["--model", MODELS] if kind == "alpha" else [])
     if kind == "surface":
         c = field(spec, "chain", "chain")
-        return ["options", "surface", SAMPLE_CHAIN if c == "sample" else os.path.join(CHAINS, c), "--rate", field(spec, "rate", "number"), "--greeks"]
+        path = SAMPLE_CHAIN if c == "sample" else inside(CHAINS, c, "chain")
+        return ["options", "surface", path, "--rate", field(spec, "rate", "number"), "--greeks"]
     if kind == "options":
         return ["options", "price", field(spec, "right", "right"),
                 *(field(spec, k, "number") for k in ("spot", "strike", "years", "rate", "yield", "vol"))]
@@ -145,7 +190,7 @@ def lobiq_args(spec):
         args = ["live", field(spec, "minutes", "minutes")] if kind == "live" else ["paper", field(spec, "recording", "recording")]
         q = field(spec, "quoter", "quoter", False)
         if q:
-            args += ["--quoter", q]
+            args += ["--quoter", enum("quoter", q, "quoters")]
         if spec.get("arb") is True:
             args += ["--set", "arb=1"]
         for kv in strings(spec, "params", "param"):
@@ -168,20 +213,83 @@ def find_bash():
 BASH = find_bash()
 
 
+def bash_problem():
+    """None if `BASH` can run a script, else one line naming it and what to do about it.
+
+    scripts/lobiq is a bash script, so on Windows the studio needs Git Bash: without it the first run
+    dies inside subprocess with a FileNotFoundError, which reads as a studio bug rather than a missing
+    prerequisite. On POSIX a missing bash is rarer but the sentence is the same shape.
+    """
+    try:
+        r = subprocess.run([BASH, "-c", "exit 0"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"cannot run {BASH} ({e}); " + (
+            "install Git for Windows, which brings bash.exe, and put it on PATH"
+            if os.name == "nt" else "install bash")
+    if r.returncode != 0:
+        return f"{BASH} exited {r.returncode} on a trivial script; the studio needs a working bash"
+    return None
+
+
 def run_lobiq(args, timeout=None):
     return subprocess.run([BASH, LOBIQ, *args], cwd=ROOT, capture_output=True, text=True,
                           timeout=timeout)
+
+
+def _group_popen(args):
+    """A child in its own process group, so stopping it stops the tool it started.
+
+    scripts/lobiq is a bash script that execs a tool: killing the bash pid leaves the tool running and
+    holding the pipe, which is how a cancelled job keeps writing to a console nobody is reading.
+    """
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    return subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, bufsize=1, **kw)
+
+
+def kill_group(proc, grace=5.0):
+    """SIGTERM the whole group, then SIGKILL what is left after `grace` seconds."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=grace)
+            return
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError):
+        return
+    end = time.time() + grace
+    while time.time() < end and proc.poll() is None:
+        time.sleep(0.05)
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+
+
+class Busy(Exception):
+    """More runs than the studio will start at once."""
 
 
 class Job:
     def __init__(self, jid, spec, args):
         self.id, self.spec, self.args = jid, spec, args
         self.lines, self.rc, self.report = [], None, None
-        self.started, self.ended = time.time(), None
+        self.started, self.ended, self.stop_reason = time.time(), None, None
         self.cond = threading.Condition()
-        self.proc = subprocess.Popen([BASH, LOBIQ, *args], cwd=ROOT, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1)
+        self.proc = _group_popen([BASH, LOBIQ, *args])
         threading.Thread(target=self._pump, daemon=True).start()
+
+    def terminate(self, reason):
+        """Stop the run and say who stopped it: the person, the tab that went away, or the clock."""
+        with self.cond:
+            if self.rc is not None:
+                return
+            self.stop_reason = self.stop_reason or reason
+            self.lines.append(f"stopped: {self.stop_reason}")
+            self.cond.notify_all()
+        kill_group(self.proc)
 
     def _pump(self):
         for line in self.proc.stdout:
@@ -201,17 +309,51 @@ class Job:
         with self.cond:
             lines = self.lines if tail is None else self.lines[-tail:]
             return {"id": self.id, "spec": self.spec, "args": self.args, "rc": self.rc, "running": self.rc is None,
+                    "stopped": self.stop_reason,
                     "started": self.started, "ended": self.ended, "report": rel(self.report), "lines": list(lines),
                     "line_count": len(self.lines)}
 
 
 JOBS, JOBS_LOCK, NEXT_ID = {}, threading.Lock(), [1]
 MAX_JOBS = 100
+# What the studio will run at once, and for how long. A local UI is used by one person: four runs is
+# room to start a backtest and look at a book while a replay streams, and an hour is longer than any
+# tool here takes on a stored day (a real download is the exception, and says so).
+MAX_RUNNING = 4
+MAX_RUNTIME_S = 3600
+
+
+def running_jobs():
+    return [j for j in list(JOBS.values()) if j.rc is None]
+
+
+def stop_all(reason="server stopped"):
+    """Every running job, for a shutdown or a test of one."""
+    jobs = running_jobs()
+    for j in jobs:
+        j.terminate(reason)
+    return len(jobs)
+
+
+def _reap():
+    """The clock: a run that outlives MAX_RUNTIME_S is stopped with a line that says so."""
+    while True:
+        time.sleep(1)
+        now = time.time()
+        for j in running_jobs():
+            if now - j.started > MAX_RUNTIME_S:
+                j.terminate(f"ran longer than {int(MAX_RUNTIME_S)} s")
+
+
+threading.Thread(target=_reap, daemon=True).start()
 
 
 def start_job(spec):
     args = lobiq_args(spec)
     with JOBS_LOCK:
+        run = running_jobs()
+        if len(run) >= MAX_RUNNING:
+            raise Busy(f"{len(run)} runs already going (the limit is {MAX_RUNNING}); wait for one or cancel it")
         jid = NEXT_ID[0]
         NEXT_ID[0] += 1
         JOBS[jid] = Job(jid, spec, args)
@@ -444,6 +586,14 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code, obj):
         self._send(code, json.loads(json.dumps(obj, default=str), parse_constant=lambda c: None))
 
+    def _page(self):
+        """The UI, with this process's capability token in its head. Serving the file verbatim would
+        put the token nowhere and the UI could not mutate anything; a GET endpoint for it would hand
+        the token to any page that can reach the port, which is the hole the token exists to close."""
+        with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+            page = f.read().replace("<head>", "<head>\n" + TOKEN_META.format(TOKEN), 1)
+        self._send(200, page, "text/html; charset=utf-8")
+
     def _file(self, path):
         if not path or not os.path.isfile(path):
             return self._send(404, {"error": "not found"})
@@ -458,7 +608,7 @@ class Handler(BaseHTTPRequestHandler):
         p = u.path
         try:
             if p in ("/", "/index.html"):
-                return self._file(os.path.join(STATIC, "index.html"))
+                return self._page()
             if p.startswith("/static/") and "/" not in p[8:]:
                 return self._file(os.path.join(STATIC, p[8:]))
             if p == "/api/state":
@@ -529,7 +679,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": keepalive\n\n")
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            # The tab closed or navigated away: nobody is reading this run any more, so stop it rather
+            # than leave a tool writing into a pipe that no longer has a reader.
+            job.terminate("the reader disconnected")
 
     def do_POST(self):
         # Read the body before any refusal: closing with unread bytes resets the connection.
@@ -548,12 +700,21 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "cross-origin request refused"})
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return self._send(415, {"error": "send application/json"})
+        # The capability token, last of the refusals so a page that got the others right is told what is
+        # actually missing. compare_digest keeps the check from leaking the token through timing.
+        if not hmac.compare_digest(self.headers.get("X-Lobiq-Token") or "", TOKEN):
+            return self._send(401, {"error": "missing or stale capability token: reload the studio page"})
         try:
             body = json.loads(raw or b"{}")
             if not isinstance(body, dict):
                 raise BadRequest("send a JSON object")
             p = self.path
             if p == "/api/jobs":
+                broken = bash_problem()
+                if broken:
+                    # A job that cannot start is better refused than half-started: the 503 says which
+                    # shell is missing, and the page shows it as the run's error.
+                    return self._send(503, {"error": broken})
                 return self._json(201, start_job(body).view())
             m = re.match(r"^/api/jobs/(\d+)/cancel$", p)
             if m:
@@ -561,7 +722,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not job:
                     return self._send(404, {"error": "no such job"})
                 if job.rc is None:
-                    job.proc.terminate()
+                    job.terminate("cancelled")
                 return self._json(200, {"ok": True})
             if p == "/api/kill":
                 run = field(body, "run", "run")
@@ -571,6 +732,9 @@ class Handler(BaseHTTPRequestHandler):
                 open(os.path.join(d, "KILL"), "a").close()  # pm_exec polls for this file and trips the switch
                 return self._json(200, {"ok": True})
             return self._send(404, {"error": "not found"})
+        except Busy as e:
+            # 429 with the reason and a pause: a studio with four runs going is not broken, it is full.
+            return self._send(429, {"error": str(e)}, extra={"Retry-After": "30"})
         except (BadRequest, ValueError) as e:
             return self._json(400, {"error": str(e)})
 
@@ -663,17 +827,33 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.snapshot:
         return snapshot(a.snapshot, a.demo)
+    broken = bash_problem()
+    if broken:
+        print(f"studio: {broken}", file=sys.stderr, flush=True)
+        return 2
     srv = ThreadingHTTPServer((a.bind, a.port), Handler)
     srv.daemon_threads = True
     print(f"lobiq studio on http://127.0.0.1:{srv.server_address[1]}/  (data {DATA}, Ctrl-C stops)", flush=True)
+
+    def on_signal(signum, _frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, on_signal)
+        except (ValueError, OSError):  # not the main thread, or a platform without the signal
+            pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        for j in JOBS.values():
-            if j.rc is None:
-                j.proc.terminate()
+        # Whatever this server started, it stops: a tool left running after the UI is gone is a process
+        # the person using the studio can no longer see or stop.
+        srv.server_close()
+        n = stop_all("studio stopped")
+        if n:
+            print(f"studio: stopped {n} running job{'s' if n != 1 else ''}", flush=True)
 
 
 if __name__ == "__main__":

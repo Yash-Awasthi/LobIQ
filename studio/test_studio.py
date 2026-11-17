@@ -8,6 +8,7 @@ and checks the backtest totals the demos pin.
 import json
 import math
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -26,6 +27,10 @@ DATA = TMP + "/data"
 os.makedirs(DATA + "/live/20261012T172311")
 STUB = TMP + "/bin"
 os.makedirs(STUB)
+
+# A tool set whose first tool never returns, for the process-lifecycle cases: the run can only stop
+# if something stops it, and the thing it stops is a grandchild (lobiq -> all.sh -> tool).
+SLOW = TMP + "/slow"
 
 STUBS = {
     # Writes a report the way itch_backtest does; the PnL path rises 10 a minute with a dip.
@@ -68,12 +73,23 @@ echo '{"symbol":"'$2'","buckets":2,"max_spread":1,"split":"12:45","events":9,"st
 }
 
 
-def write_stubs():
+def write_stub_set(directory, endless=None):
+    """Write the stub tools into `directory`; with `endless`, that tool never returns."""
+    os.makedirs(directory, exist_ok=True)
     for name, body in STUBS.items():
-        p = os.path.join(STUB, name)
+        p = os.path.join(directory, name)
         with open(p, "w", newline="\n") as f:
             f.write(body)
         os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+    if endless:
+        p = os.path.join(directory, endless)
+        with open(p, "w", newline="\n") as f:
+            f.write("#!/usr/bin/env bash\nfor i in $(seq 1 600); do echo tick $i; sleep 0.1; done\n")
+        os.chmod(p, 0o755)
+
+
+def write_stubs():
+    write_stub_set(STUB)
     store = DATA + "/store-S010125-v50"
     os.makedirs(store)
     for s in ("QRSIM", "QRALT"):
@@ -91,6 +107,9 @@ else:
     write_stubs()
     os.environ["LOBIQ_BIN"] = STUB
 os.environ["LOBIQ_DATA"] = DATA
+# The lifecycle set, built either way: the same stubs with the tool `lobiq demo` reaches first made
+# endless. It is a plain child of all.sh, so stopping the shell alone leaves it running with the pipe.
+write_stub_set(SLOW, endless="itch_backtest")
 os.environ.pop("LOBIQ_REPORTS", None)
 
 sys.path.insert(0, HERE)
@@ -104,8 +123,23 @@ threading.Thread(target=SRV.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{SRV.server_address[1]}"
 
 
+def _page_token():
+    """The token the server renders into its own page, exactly how the UI gets it."""
+    with urllib.request.urlopen(BASE + "/", timeout=30) as r:
+        m = re.search(rb'name="lobiq-token" content="([^"]+)"', r.read())
+    assert m, "index.html carried no capability token"
+    return m.group(1).decode()
+
+
+TOKEN = _page_token()
+
+
 def call(path, body=None, headers=None, raw=False):
     h = {"Content-Type": "application/json"} if body is not None else {}
+    # Every mutation in these tests carries the page's capability token, as the UI does; a test that
+    # wants the refusal passes its own X-Lobiq-Token (or none) through headers.
+    if body is not None:
+        h["X-Lobiq-Token"] = TOKEN
     h.update(headers or {})
     req = urllib.request.Request(BASE + path, data=None if body is None else json.dumps(body).encode(), headers=h)
     try:
@@ -187,6 +221,24 @@ class Security(unittest.TestCase):
     def test_foreign_host_refused(self):
         self.assertEqual(call("/api/state", headers={"Host": "evil.example"})[0], 403)
 
+    def test_a_page_that_is_not_the_studios_own_cannot_mutate(self):
+        """The hostile tab: same origin-ish, loopback Host, JSON body, and no token. This is the case the
+        Host check and the Origin check both let through when the page is served from 127.0.0.1."""
+        code, body = call("/api/jobs", {"kind": "demo"}, headers={"X-Lobiq-Token": ""})
+        self.assertEqual(code, 401)
+        self.assertIn("capability token", body["error"])
+        code, _ = call("/api/jobs", {"kind": "demo"}, headers={"X-Lobiq-Token": "not-the-token"})
+        self.assertEqual(code, 401)
+        # And the kill switch, which is the one call that can stop a live run.
+        self.assertEqual(call("/api/kill", {"run": "nope"}, headers={"X-Lobiq-Token": ""})[0], 401)
+
+    def test_the_token_is_in_the_page_and_nowhere_else(self):
+        code, page = call("/", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn(TOKEN.encode(), page)
+        # A GET endpoint would hand it to any page that can reach the port.
+        self.assertEqual(call("/api/token", raw=True)[0], 404)
+
     def test_cross_origin_post_refused(self):
         code, _ = call("/api/jobs", {"kind": "replay", "day": "S010125"}, headers={"Origin": "http://evil.example"})
         self.assertEqual(code, 403)
@@ -204,6 +256,81 @@ class Security(unittest.TestCase):
     def test_no_path_traversal(self):
         self.assertEqual(call("/files/reports/../../../etc/passwd", raw=True)[0], 404)
         self.assertEqual(call("/files/nope/x", raw=True)[0], 404)
+
+    def test_a_chain_name_cannot_leave_the_options_directory(self):
+        for chain in ("../../etc/passwd.csv", "/etc/passwd.csv", "..\\..\\passwd.csv"):
+            self.assertEqual(call("/api/jobs", {"kind": "surface", "chain": chain, "rate": "0.04"})[0], 400, chain)
+
+    def test_a_symlink_out_of_the_options_directory_is_refused(self):
+        """The pattern cannot see a symlink: only resolving the path can."""
+        outside = os.path.join(TMP, "outside.csv")
+        with open(outside, "w") as f:
+            f.write("expiry_years,strike,type,bid,ask\n1,100,C,1,1\n")
+        chains = os.path.join(server.DATA, "options")
+        os.makedirs(chains, exist_ok=True)
+        link = os.path.join(chains, "escape.csv")
+        if os.path.lexists(link):
+            os.remove(link)
+        try:
+            os.symlink(outside, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks on this platform")
+        try:
+            code, body = call("/api/jobs", {"kind": "surface", "chain": "escape.csv", "rate": "0.04"})
+            self.assertEqual(code, 400)
+            self.assertIn("outside", body["error"])
+        finally:
+            os.remove(link)
+
+    def test_an_alpha_model_cannot_leave_the_models_directory(self):
+        for name in ("alpha:..", "alpha:/etc/passwd", "alpha:..\\x.shape"):
+            self.assertEqual(call("/api/jobs", {"kind": "backtest", "day": "S010125", "symbols": "QRSIM", "strategy": name})[0], 400, name)
+
+    def test_names_come_from_the_catalog(self):
+        """A strategy or quoter the catalog does not list is refused before a process starts."""
+        code, body = call("/api/jobs", {"kind": "backtest", "day": "S010125", "symbols": "QRSIM", "strategy": "nonsense"})
+        self.assertEqual(code, 400)
+        self.assertIn("unknown strategy", body["error"])
+        self.assertEqual(call("/api/jobs", {"kind": "paper", "recording": "sample", "quoter": "nonsense"})[0], 400)
+        # And every name the catalog offers is accepted by the pattern that guards it.
+        for e in server.catalog()["strategies"]:
+            name = e["name"]
+            if name.endswith(":"):
+                continue  # a family: alpha:<file>, dp:<file>, ext:<file>
+            self.assertTrue(server.PATTERNS["strategy"].match(name), name)
+        for e in server.catalog()["quoters"]:
+            self.assertTrue(server.PATTERNS["quoter"].match(e["name"]), e["name"])
+
+    def test_every_kind_is_a_known_kind(self):
+        self.assertEqual(call("/api/jobs", {"kind": "shell"})[0], 400)
+        self.assertEqual(call("/api/jobs", {"kind": ""})[0], 400)
+
+
+
+class MissingBash(unittest.TestCase):
+    """scripts/lobiq is a bash script. Without a shell the studio used to die inside subprocess with a
+    FileNotFoundError, which reads as a studio bug; it now says which shell is missing."""
+
+    def setUp(self):
+        self.real = server.BASH
+        server.BASH = "/nonexistent/bash-for-this-test"
+
+    def tearDown(self):
+        server.BASH = self.real
+
+    def test_the_problem_is_named_not_raised(self):
+        problem = server.bash_problem()
+        self.assertIsNotNone(problem)
+        self.assertIn("/nonexistent/bash-for-this-test", problem)
+
+    def test_a_run_is_refused_with_the_reason(self):
+        code, body = call("/api/jobs", {"kind": "demo"})
+        self.assertEqual(code, 503)
+        self.assertIn("/nonexistent/bash-for-this-test", body["error"])
+
+    def test_a_working_shell_reports_nothing(self):
+        server.BASH = self.real
+        self.assertIsNone(server.bash_problem())
 
 
 class Server(unittest.TestCase):
@@ -344,6 +471,85 @@ class Server(unittest.TestCase):
         self.assertEqual(call("/api/kill", {"run": "20261012T172311"})[0], 200)
         self.assertTrue(os.path.exists(DATA + "/live/20261012T172311/KILL"))
         self.assertEqual(call("/api/kill", {"run": "../x"})[0], 400)
+
+class Lifecycle(unittest.TestCase):
+    """What happens to the processes the studio starts: who stops them, and what the limit is.
+
+    Every case runs `lobiq surveil` against a stub that never returns on its own, so a run that has
+    stopped was stopped. The promise under test is the process group: scripts/lobiq execs the tool, so
+    killing bash alone would leave the tool writing into a pipe nobody reads.
+    """
+
+    def setUp(self):
+        self.saved = os.environ.get("LOBIQ_BIN")
+        os.environ["LOBIQ_BIN"] = SLOW
+
+    def tearDown(self):
+        if self.saved is None:
+            os.environ.pop("LOBIQ_BIN", None)
+        else:
+            os.environ["LOBIQ_BIN"] = self.saved
+        server.stop_all("test cleanup")
+
+    def start(self):
+        code, job = call("/api/jobs", {"kind": "demo"})
+        self.assertEqual(code, 201, job)
+        time.sleep(0.5)
+        self.assertIsNone(server.JOBS[job["id"]].rc, "the stub exited before the test could stop it")
+        return job["id"]
+
+    def wait_stopped(self, jid, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end and server.JOBS[jid].rc is None:
+            time.sleep(0.1)
+        return call(f"/api/jobs/{jid}")[1]
+
+    def test_a_reader_that_goes_away_takes_the_run_with_it(self):
+        jid = self.start()
+        stream = urllib.request.urlopen(BASE + f"/api/jobs/{jid}/stream", timeout=30)
+        stream.readline()  # one event, then hang up the way a closing tab does
+        stream.close()
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"], "the run outlived its reader")
+        self.assertEqual(v["stopped"], "the reader disconnected")
+        self.assertIn("stopped: the reader disconnected", "\n".join(v["lines"]))
+
+    def test_a_cancel_stops_the_run_and_says_who_stopped_it(self):
+        jid = self.start()
+        self.assertEqual(call(f"/api/jobs/{jid}/cancel", {})[0], 200)
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"])
+        self.assertEqual(v["stopped"], "cancelled")
+
+    def test_one_run_too_many_is_429_with_a_reason(self):
+        """A studio with its runs full is not broken, it is full, and it says so."""
+        saved = server.MAX_RUNNING
+        server.MAX_RUNNING = 1
+        try:
+            self.start()
+            code, body = call("/api/jobs", {"kind": "demo"})
+            self.assertEqual(code, 429)
+            self.assertIn("limit is 1", body["error"])
+        finally:
+            server.MAX_RUNNING = saved
+
+    def test_a_run_longer_than_the_clock_is_stopped_by_it(self):
+        saved = server.MAX_RUNTIME_S
+        server.MAX_RUNTIME_S = 1
+        try:
+            jid = self.start()
+            v = self.wait_stopped(jid)
+            self.assertFalse(v["running"])
+            self.assertEqual(v["stopped"], "ran longer than 1 s")
+        finally:
+            server.MAX_RUNTIME_S = saved
+
+    def test_stopping_the_server_stops_what_it_started(self):
+        jid = self.start()
+        self.assertGreaterEqual(server.stop_all("studio stopped"), 1)
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"])
+        self.assertEqual(v["stopped"], "studio stopped")
 
 
 class Snapshot(unittest.TestCase):

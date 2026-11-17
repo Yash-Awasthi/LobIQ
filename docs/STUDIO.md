@@ -87,12 +87,25 @@ The studio starts processes, so it guards what can reach it:
   DNS-rebinding page cannot use it.
 - Every state-changing request must be a JSON POST, and a request carrying a foreign `Origin` is
   refused, so another site cannot drive it from a visitor's browser.
+- Every state-changing request must also carry this process's capability token, in an `X-Lobiq-Token`
+  header, or it gets 401 with the reason. The token is minted with `secrets.token_urlsafe(32)` at
+  start, delivered only inside the page the server itself renders (`<meta name="lobiq-token">`), and
+  compared with `hmac.compare_digest`. It closes what the two checks above leave open: a page that is
+  same-origin-ish to the browser and can address `127.0.0.1` still cannot read the token, because a
+  response without a CORS grant is unreadable to it. There is deliberately no `/api/token`: a GET
+  endpoint would hand the token to the same page. A snapshot carries no token and refuses writes.
 - Job arguments are matched against fixed patterns (dates, symbols, strategy names, numeric
   `key=value`) and passed to `scripts/lobiq` as an argument list, never through a shell; no value
   can start with `-` and become an option.
 - Files are served only from the stores' report, live and demo directories, with paths resolved
   and checked to stay inside them.
 - The kill switch writes the run's `KILL` file, which `pm_exec` polls; nothing is sent anywhere.
+- Every tool runs in its own process group, and the group is stopped — not just the shell — when the
+  page that was reading it disconnects, when the run is cancelled, and when the server stops. A tool
+  left running after the UI is gone is a process the person using the studio can no longer see.
+- Four runs at once, one hour each. The fifth gets 429 with `Retry-After` and the reason; a run that
+  outlives the hour is stopped and says so in its own log (`stopped: ran longer than 3600 s`). The
+  limits are `MAX_RUNNING` and `MAX_RUNTIME_S` in `studio/server.py`.
 
 ## Tests
 
@@ -100,13 +113,18 @@ The studio starts processes, so it guards what can reach it:
 
 - `Studio.StubTools`: the metrics on series with known answers; the server against stub tools
   (jobs, streaming, leaderboard, book parsing, kill switch) and its refusals (foreign Host,
-  cross-origin and non-JSON posts, malformed arguments, path traversal).
+  cross-origin and non-JSON posts, a missing or wrong capability token, malformed arguments, path
+  traversal).
 - `Snapshot`: the static copy keeps backtest reports only, with relative links, and carries the
   bootstrap interval for the detail view.
 - `Studio.EndToEnd`: the same with the built tools on a synthetic day (`gen_day 7 390`): a backtest
   through the web API gives the total the demos pin (5,610.80 USD), a 10-run sweep gives the pinned
   best (8,551.50 USD) and is deflated as one set of 10 trials, and a full replay reports 0 check
   failures.
+- `Lifecycle`: a run whose reader disconnects, a cancel, a fifth run at a limit of one, a run past its
+  clock, and a shutdown. Each starts a `lobiq demo` against a stub whose first tool never returns, so
+  the only way a job can be "not running" is that something stopped the group. With plain
+  `proc.terminate()` (the shell alone) all five fail.
 
 ```
 python3 studio/test_studio.py                      # stub tools

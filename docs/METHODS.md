@@ -258,6 +258,124 @@ large ones (`diverted_shares` measures how much volume was taken from the record
 Latencies delay market data and order entry separately. PnL = spread capture + inventory PnL +
 fees, checked after every event. Details: docs/STRATEGIES.md.
 
+## Optimal execution
+
+Three schedules work a parent order of $Q$ shares over a window $[0, T]$, sending one IOC child per
+slot that crosses the touch: limit $P_b - s$ for a sale, $P_a + s$ for a purchase, so the child is
+marketable when it is sent. $q(t)$ is how much should be done by time $t$.
+
+- **TWAP.** $q(t) = Q\,t/T$. It ignores the book, which is the point: it is the control every other
+  schedule is read against.
+- **POV.** $q(t) = \rho\,(V(t) - V(0))$, the share $\rho$ of the volume the market itself printed
+  since the window opened. The exchange's counters exclude our virtual fills, so the target is causal;
+  a schedule that counted its own prints would chase its own tape.
+- **Almgren-Chriss (2000).** With temporary impact $\eta$, permanent $\gamma$, volatility $\sigma$,
+  slice length $\tau$ and risk aversion $\lambda$, let $\tilde\eta = \eta - \tfrac12\gamma\tau$ and
+  $$\kappa = \frac1\tau\,\operatorname{acosh}\Bigl(1 + \frac{\lambda\sigma^2\tau^2}{2\tilde\eta}\Bigr),
+    \qquad q(t) = Q\Bigl[1 - \frac{\sinh(\kappa(T-t))}{\sinh(\kappa T)}\Bigr].$$
+  $\lambda \to 0$ is TWAP exactly, and $\tilde\eta \le 0$ (permanent impact eating the convexity)
+  falls back to it. The ratio is evaluated through $e^{-\kappa f}$ and `expm1`, so $\kappa T$ in the
+  hundreds neither overflows nor loses precision. Code: `src/backtest/execution.hpp`; the studio's
+  Models tab draws the same closed form, and `tests/execution_test.cpp` pins the C++ to the JavaScript
+  numbers ($\mathrm{done}(0.5) = 0.5218430147$ at $\lambda = 10^{-6}$) so the two cannot drift.
+
+**One child per slot, and the slot shrinks to fit.** A slot is `slice_s` unless the parent needs more
+children than the window has slices, in which case it is shortened, never below one second. The first
+version fired a child on every decision in the last slice to catch up, and the pre-trade throttle
+rejected 82,501 of them: a statement about the throttle, not about the market.
+
+**Risk applies to a parent too.** A parent is a position by construction, so `max_position` must allow
+it, and `kill_loss` (micro-dollars, $5,000 by default) may stop it part way. The run then reports that
+it was killed rather than completed, and the execution numbers describe a stopped schedule. The
+`rejects_by` line separates the reasons: killed, position, size, collar, throttle.
+
+## Two microbenchmarks with a question behind them
+
+`bench/endian_bench.cpp` and `bench/fork_bench.cpp` exist to answer two questions that come up every
+time a synthetic world is proposed, and both are cheap to re-ask:
+
+| what | command | measured (dev container, 24 MiB L3, ASLR on) |
+|---|---|---|
+| a big-endian 32-bit load, the unit the ITCH decoder is built from | `lobiq_bench --benchmark_filter=BM_LoadBe32` | **0.56 ns** |
+| one 10k-order book state (869 kB) copied | `--benchmark_filter=BM_Fork/10000` | **120 µs**, 6.7 GiB/s |
+| the same state forked by `fork()` instead of copy | `--benchmark_filter=BM_ProcessFork` | **8.5 ms** wall, 4.6 ms CPU |
+| 50 such books copied | `--benchmark_filter=BM_ForkMulti/10000` | **24.6 ms** |
+| 50 books, child writes to every book after the fork | `BM_ProcessFork/1` | **7.9 ms** wall |
+
+The first row is a floor, not a result: the decoder is allowed to spend half a nanosecond per field
+because that is what the machine charges for it. The rest is the answer to "fork the world per
+episode". Copying a 50-symbol state costs 24.6 ms; `fork()` costs 8.5 ms, and touching every book in
+the child costs nothing extra because copy-on-write hands it fresh pages per book rather than per
+byte. That is why RL self-play forks a process instead of cloning books, and how expensive the
+choice actually is.
+
+## Implementation shortfall and the latency ladder
+
+For a run whose fills net out, with $Q$ shares traded, $P_0$ the mid at the first event at or after
+`start_ns` (the arrival price), $\bar P = \sum_i q_i p_i / \sum_i q_i$ the quantity-weighted average
+fill, and $V, N$ the market's printed volume and notional inside the window,
+
+$$\mathrm{IS} = \operatorname{sgn}\frac{\bar P - P_0}{P_0}\,10^4 \text{ bp},\qquad
+  \operatorname{sgn} = \begin{cases}+1 & \text{buy} \\ -1 & \text{sell}\end{cases}$$
+
+so a cost is positive on both sides of the book. IS against the window VWAP puts $N/V$ in place of
+$P_0$, and participation is $Q/V$ percent. Code: `backtest::exec_stats`; printed in the summary, in
+`summary.csv`, in the JSON and as cards in the HTML report. On the synthetic day QRSIM, 20,000 shares:
+TWAP takes 588 children at 1.08% of the printed volume, POV and Almgren-Chriss ($\lambda = 10^{-2}$)
+400 and 401 at the same participation. The sign of their IS is that day's drift (it rises, so a seller
+is helped), not a result about the market. That is what a real day is for.
+
+**The latency ladder.** `itch_latency` runs one strategy at a ladder of one-way latencies, applied to
+market data and order entry alike, one replay per point, in parallel, and reports two curves: total
+PnL, where a maker's edge goes, and IS, where a taker's cost comes from. Two honest notes. A run that
+is already losing at zero latency has no edge to lose, and the tool says so instead of naming a
+breakeven the ladder never crossed. And a sub-millisecond ladder cannot bend on a day that prints one
+event every 62 ms; the synthetic day does exactly that, a real day at ~36k events/s does not.
+
+**From a ladder to a budget.** A curve says where something is; a desk needs where it crosses
+something. `itch_latency --budget --target-bp Z` answers with two interpolations, both in
+`src/backtest/budget.hpp` and both allocation-free:
+
+- `crossing(x, y, Z)` — the first $x$ where the curve reaches $Z$ along straight lines between the
+  measured points. With $Z=0$ and $y$ = PnL it is the latency at which a maker stops making money.
+  A maker's PnL falls with latency, an execution's shortfall rises with it, and the same routine
+  serves both because it reads the direction rather than assuming one.
+- `largest_under(x, y, Z)` — the largest $x$ whose curve value is still at or under $Z$: the largest
+  order whose shortfall stays inside the target, or the slowest wire that keeps it there.
+
+Neither invents a point outside the measured span, and that is the whole design. `NaN` is printed in
+exactly four cases: the curve is already over the target at the cheapest rung (there is nothing under
+it to report); no rung reaches a target placed beyond the curve; the span is empty or the two axes
+differ in length; or one rung has no number at all, in which case reading across the hole would be
+inventing the very measurement the caller wanted. A tool that answered the last rung in those cases
+would put a decision on a point nobody measured, which is the failure mode this section exists to
+prevent. The ladder's own table is unchanged — the budget rows are added, not substituted.
+
+```
+$ lobiq synthetic && lobiq latency 2025-01-07 QRSIM twap qty=5000 \
+      --points 0,5,50,200,500 --budget --target-bp -43 --fees 5 --sizes 1000,5000,20000
+budget  what     key                               symbol  value
+budget  setting  fees_micro_per_share              -       5
+budget  setting  target_bp                         -       -43
+budget  maker    edge_usd                          QRSIM   -399.71
+budget  maker    breakeven_us                      QRSIM   nan
+budget  exec     is_bps_at_0us                     QRSIM   -42.1161
+budget  exec     largest_latency_us_under_target   QRSIM   nan
+budget  exec     largest_size_under_target         QRSIM   12245
+```
+
+(The synthetic day, measured when this section was written; a negative target is a profit
+requirement, which is why it is the case worth showing here.) Two of those rows carry the units that
+matter. `--fees` is the venue's `taker_fee` in **micro-dollars per share**, the repository's unit, and
+the human block converts it to basis points of the arrival mid: 20,000
+micro-dollars per share reads as 9.9975 bp on a $20.005 mid. `is_bps` is implementation shortfall
+against the arrival mid, so `-42.1161` is a return on that day's drift, not a cost.
+
+What this cannot do yet is the part the ladder cannot either: on a day that prints 16 events a second
+both curves are flat in latency, so `breakeven_us` and `largest_latency_us_under_target` return `nan`
+or the top rung, and only the size axis crosses (`12245` shares, interpolated between the measured
+5,000 and 20,000). A latency crossing needs a real day; see the honest note above.
+
 ## Evaluation
 
 - **Walk-forward.** Every parameter is chosen on train days and scored unchanged on later test

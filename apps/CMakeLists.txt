@@ -43,6 +43,9 @@ target_link_libraries(pm_exec PRIVATE lobiq_core zstd::libzstd OpenSSL::SSL Open
 add_executable(itch_backtest itch_backtest.cpp ${LOBIQ_STRATEGY_SOURCES})
 target_link_libraries(itch_backtest PRIVATE lobiq_core lobiq_data)
 
+add_executable(itch_latency itch_latency.cpp ${LOBIQ_STRATEGY_SOURCES})
+target_link_libraries(itch_latency PRIVATE lobiq_core lobiq_data)
+
 add_executable(pm_arb pm_arb.cpp)
 target_link_libraries(pm_arb PRIVATE lobiq_core zstd::libzstd Threads::Threads)
 
@@ -87,3 +90,6 @@ target_link_libraries(itch_alpha PRIVATE lobiq_core lobiq_data)
 
 add_executable(options options.cpp)
 target_link_libraries(options PRIVATE lobiq_core)
+
+add_executable(itch_today itch_today.cpp)
+target_link_libraries(itch_today PRIVATE lobiq_core lobiq_data)

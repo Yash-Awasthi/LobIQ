@@ -7,6 +7,21 @@
 **LobIQ** (limit order book intelligence) is a low-latency market-data, surveillance and trading
 system in C++23, with no framework underneath, driven by one command, `lobiq`, in six parts:
 
+Before the list, which layer is the point. There are three, and only the first one is the point:
+
+- **Core** — the engines and the numbers they hit: a 41 ns order-book update, a full Nasdaq day
+  replayed and hash-checked at 114-121M messages/s, a deterministic matching engine, a simulated
+  venue, pre-trade risk and an order manager, all under a gate that fails CI when a tool's
+  instructions move by 3%. Everything below exists to give this layer something to compute, and to
+  make its numbers checkable by a stranger.
+- **Models** — the finance: OFI and the micro-price, the value of queue position, GARCH and HAR,
+  Hawkes flow, HMM regimes, ridge alpha with conformal intervals, options, execution schedules and
+  implementation shortfall, the deflated Sharpe. Each is a formula in
+  [docs/METHODS.md](docs/METHODS.md) with a test that fails when the formula is wrong, and most end
+  in a negative or a small result: the maker test below loses money on every symbol and every day.
+- **Apps** — the `lobiq` CLI, the studio, the Polymarket paper stack, the dated reports. Thin on
+  purpose: they run the other two layers on data the reader can point at.
+
 - **Nasdaq TotalView-ITCH**, replayed from disk through an order-by-order book, a
   deterministic matching engine and an event-driven backtest.
 - **A live prediction-market exchange** (Polymarket's public order-book stream), read by a
@@ -50,6 +65,7 @@ the [forecasting models and options](https://yash-awasthi.github.io/LobIQ/models
 | [![paper report](docs/img/paper-report.png)](https://yash-awasthi.github.io/LobIQ/paper/report.html) | [![sweep report](docs/img/sweep-report.png)](docs/img/sweep-report.png) |
 
 Contents: [Run it on your machine](#run-it-on-your-machine) · [Use it](#use-it) · [Plug in a strategy](#plug-in-a-strategy) · [Evaluating a strategy](#evaluating-a-strategy) · [Highlights](#highlights) ·
+[A result that is not good](#a-result-that-is-not-good) ·
 [Architecture](#architecture) · [Performance](#performance) · [Tests](#tests) ·
 [Build and run](#build-and-run) · [Prediction markets](#prediction-markets) ·
 [Live paper trading](#live-paper-trading) · [Paper execution](#paper-execution) ·
@@ -89,14 +105,34 @@ export VCPKG_ROOT=~/vcpkg
 
 git clone https://github.com/Yash-Awasthi/LobIQ.git ~/lobiq && cd ~/lobiq
 cmake --preset native && cmake --build build/native      # 'release' instead of 'native' for a portable build
-ctest --test-dir build/native                            # about 410 tests, a few minutes
+ctest --test-dir build/native                            # the full suite, a few minutes
 export PATH="$PWD/scripts:$PATH"                         # puts lobiq on the PATH (add it to ~/.bashrc)
 
 lobiq doctor                                             # tools, data directory, machine tuning
 lobiq synthetic                                          # two synthetic days to try everything at once
 lobiq studio                                             # http://127.0.0.1:8000/
 lobiq get 2025-12-10                                     # a real day (aria2c makes it much faster)
+lobiq today                                              # the newest day Nasdaq has, replayed end to end
 ```
+
+Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+### By the numbers
+
+<!-- facts:begin (scripts/repo_facts.sh --write) -->
+| what | count | how |
+|---|---|---|
+| test cases | **439** | `ctest -N` on the configured tree |
+| tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
+| fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
+| CMake presets | **10** | names in `CMakePresets.json` |
+| source lines | **38567** | `git ls-files` over first-party sources |
+| dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
+
+`scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
+tree and run `scripts/repo_facts.sh --build build/release --write`.
+<!-- facts:end -->
 
 The first configure builds the vcpkg dependencies (zstd, LZ4, zlib-ng, GoogleTest, Google Benchmark,
 RapidCheck), which takes a few minutes once. VS Code users can open the repository in its dev container
@@ -137,6 +173,8 @@ lobiq hawkes 2025-12-09 2025-12-10 AAPL,MSFT  # six-type Hawkes order flow: who 
 lobiq regime 2025-12-09 2025-12-10 20         # HMM regimes, labelled causally on the test day
 lobiq alpha 2025-12-09 2025-12-10 AAPL --model alpha/   # ridge alpha; then backtest alpha:alpha/AAPL.alpha
 lobiq options surface chain.csv --rate 0.04   # SVI surface from an option chain; options price for one option
+lobiq exec 2025-12-10 INTC qty=50000          # work a parent order: TWAP, POV or Almgren-Chriss, IS in bp
+lobiq latency 2025-12-10 INTC twap qty=50000   # the same run at 0..2500 us: where the edge goes
 ```
 
 **2. Paper-trade the live prediction market.** Market makers and an arbitrage executor run on
@@ -165,6 +203,14 @@ bundled data: strategies backtested on a synthetic Nasdaq session, a parameter s
 overfitting checks, paper execution replayed on a bundled 20-minute recording of the live feed
 (`data/sample`), and the forecasting models, each checked when it runs. Installing, Docker and the
 native build: [Run it on your machine](#run-it-on-your-machine).
+
+**The present tense.** `lobiq today` resolves the newest day Nasdaq has actually published (165 days
+behind this machine's clock when this was written, and not a contiguous run of days), fetches it, and
+replays it end to end into `reports/today-<date>/`: `index.html`, `summary.csv` with one timed row per
+step, and `log.txt`. The page states its own date, the invariant check comes before any conclusion,
+and the last section says what one session of one venue cannot show. A synthetic store produces the
+same page with a note that says so, because a page that showed `gen_day` numbers as a market would be
+a lie.
 
 ## Plug in a strategy
 
@@ -245,7 +291,8 @@ the sections below.
 - **Determinism:** a live session replays from its recording to bit-identical decisions,
   checked by hash, under GCC and Clang; so do fault-injected runs and kill-switch runs.
 - **Correctness:** zero heap allocations on the hot path in steady state; property tests against
-  reference implementations; 348 tests, also run under ASan, UBSan and TSan; five fuzzers; fault
+  reference implementations; every test case, also run under ASan, UBSan and TSan, and every fuzzer
+  (counted in [the numbers](#by-the-numbers), not typed here); fault
   campaigns at 20-30% dropped, duplicated and delayed reports with zero illegal order states.
 - **FPGA feed parser (simulated):** ITCH 5.0 in SystemVerilog, 8 bytes per clock, one message
   per clock, output one clock after a message's last byte; field-identical to the C++ decoder in
@@ -293,9 +340,35 @@ Where to read the code:
 | Design decisions and their reasons | `docs/exec/DECISIONS.md`, `docs/exec/DESIGN.md` |
 
 Every number below names the command that produced it. Phases and what is not planned:
-[docs/ROADMAP.md](docs/ROADMAP.md); state and verification: [STATUS.md](STATUS.md). Studies from
+[plan.md](plan.md); state and verification: [STATUS.md](STATUS.md). Studies from
 the earlier research phase (Python, signal and regime reports, transformer forecaster,
 pre-registration) are kept at the [research-archive](https://github.com/Yash-Awasthi/LobIQ/blob/research-archive/archive/) tag.
+
+## A result that is not good
+
+This repository's most complete research result is a loss, and it belongs here rather than in a
+results file nobody opens. A maker that joins the best bid and ask on ten liquid symbols, then pulls
+the side the top-of-book imbalance points against, is tested on four days it was never tuned on
+(2025-12-10, -11, -12 and 2026-06-12), loses on every symbol of every day
+([docs/results/maker-walkforward.md](docs/results/maker-walkforward.md), one command:
+`scripts/maker_walkforward.sh`):
+
+| Maker | Test-day PnL (USD, ten symbols) | Better on |
+|---|---|---|
+| Joins both sides | -117,207 | - |
+| Same, with the imbalance filter | -40,069 | 9 of 10 symbols, 38 of 40 symbol-days |
+
+The filter is not the discovery. The discovery is where the money goes: on the training days the
+same strategy earns +14,462 of spread and gives back -23,497 of inventory, so the spread it captures
+is smaller than the inventory it carries while waiting for it. A maker with no edge in the short
+horizon is a holder of inventory, and this one is.
+
+And the artifact that would have made a better story: the strategy *loses less* when it is given
+latency (0 µs: -117,207; 5 µs: -108,237; 500 µs: -118,049). That is not an edge surviving delay. A
+maker that fills less often holds less inventory, and on a curve that is already negative, holding
+less inventory loses less. The slope is the inventory path, not timing. `lobiq latency --budget`
+now prints the honest form of that question — where the run breaks even, or `nan` when it never
+does — instead of inviting the reader to draw an edge through a curve that only goes down.
 
 ## Architecture
 
@@ -396,9 +469,11 @@ replay is unchanged within noise. A lookahead prefetch on the per-symbol path wa
 
 ## Tests
 
-`ctest` runs 348 tests: GoogleTest, RapidCheck and end-to-end runs of `lobiq`, `itch_study`, `itch_leadlag` and the studio (344 under the sanitizers, which leave out
-`alloc_test`); one (`PerfCounters.CountsInstructionsWhenAvailable`) skips where the machine
-exposes no hardware performance counters.
+`ctest -N` lists 431 entries: GoogleTest, RapidCheck and end-to-end runs of `lobiq`, `itch_study`,
+`itch_leadlag` and the studio; the release test binary itself reports 417 GoogleTest cases, of which
+416 run here and one (`PerfCounters.CountsInstructionsWhenAvailable`) skips where the machine
+exposes no hardware performance counters. The sanitizer presets drop the tests that need real
+counters.
 
 - A synthetic fixture is regenerated byte for byte; its golden BBO and matching-engine hashes
   are equal under GCC 13 / 15 and Clang 18 / 21.
@@ -422,10 +497,23 @@ exposes no hardware performance counters.
   test fails when a field is swapped.
 - The order manager, ledger, risk checks, simulated venue and arbitrage executor have unit tests,
   each checked by mutating the code it covers (counts in docs/exec/PHASES.md).
+- The gate, `lobiq gate` (`scripts/bench_gate.sh`): ten tools on one bounded workload, with
+  cachegrind instructions per run and the tool's own digest where it prints one (`book_replay`'s
+  BBO hash per symbol, `pm_live`'s `decision_hash`). CI runs `lobiq gate --check` and fails when a
+  row moves more than ±3 % or a digest changes. The ns/event column beside it is a wall clock from
+  the machine named in the file and is deliberately not gated — it moves by more than a hundred
+  percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
+- The ledger, `lobiq findings` (`scripts/findings.sh`): every number this repository asserts, with
+  the command that produces it, the file it appears in and the commit at which it was true
+  ([docs/results/findings.md](docs/results/findings.md)). `--check` re-runs the rows measured on the
+  deterministic synthetic day — 7 of them, in about ten seconds, building the day itself when no
+  store is given — and CI fails when one stops reproducing. Pointing it at a store from another
+  seed fails three rows, which is the test of the test.
 
 CI (`.github/workflows/ci.yml`) builds and tests GCC and Clang across the `debug`,
 `release`, `asan`, `ubsan` and `tsan` presets, runs the benchmarks once as a smoke test,
-checks that every app refuses bad arguments (`scripts/check_cli.sh`), runs the security gates
+checks that every app refuses bad arguments (`scripts/check_cli.sh`), re-runs the ledger's
+synthetic-day claims (`scripts/findings.sh --check`), runs the security gates
 (`scripts/security_gates.sh`: no order entry code, no secrets, no shell-outs) and fuzzes the
 ITCH decoder, the JSON tape, the order manager, WebSocket framing and corrupted book
 checkpoints for 60 s each, and
@@ -789,6 +877,22 @@ takers paid 0.4-3.3 cents a share over the mid; for most symbols the mid then mo
 way, so the realized spread is negative (down to -0.67 cents, up to +0.29), and it falls with size
 (-0.21 cents up to 100 shares, -1.36 above 2,000); 2-33% of shares executed inside the quote, about a
 cent better than the displayed price. Unit-tested on hand-computed fills (`tests/bestex_test.cpp`).
+
+### The same numbers, from our side
+
+`bestex` measures how the market fills; `lobiq exec` measures what it costs to be the one working the
+order. The three schedules (TWAP, POV share of printed volume, Almgren-Chriss) run through the same
+queues, fees and latency, and the report gives implementation shortfall against the arrival mid and
+the window's VWAP, plus participation in the market's own volume (`twap`/`pov`/`almgren_chriss`,
+docs/STRATEGIES.md "Optimal execution"). `lobiq latency` then repeats a run at a ladder of one-way
+latencies and draws both curves: PnL for a maker, shortfall for a taker. Its honest finding is that
+the maker's edge mostly does not fall off a cliff in the first 5 ms: the fall people expect is mostly
+inventory path, which is why the report prints both panels rather than one number.
+
+`lobiq latency ... --budget --target-bp 2` turns that ladder into a decision: the wire speed at which
+the run stops breaking even, the largest latency and the largest order whose shortfall stays under
+the target, printed as machine rows and then in words, with `nan` where the measurement cannot answer
+rather than the last rung dressed up as a result (docs/METHODS.md "From a ladder to a budget").
 
 ## Not planned
 

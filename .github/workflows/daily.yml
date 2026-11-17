@@ -1,0 +1,77 @@
+name: daily
+
+# One dated page per day: resolve the newest session Nasdaq has actually published, download it,
+# replay it, and publish reports/today-<date>/.
+#
+# Manual first, by design. A day is 17.9 GB and ~22 h at the server's single-connection throttle, so
+# the schedule is written out but commented: switch it on after watching one dispatch do the whole
+# thing, not before. `no_fetch` replays a day already in the cache in minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      day:
+        description: "DAY to build (S121225 or 2025-12-12); empty = probe for the newest published day"
+        default: ""
+      no_fetch:
+        description: "do not download: replay a store that is already cached"
+        type: boolean
+        default: false
+  # schedule:
+  #   - cron: "30 3 * * 2-6"   # ~03:30 UTC on Tue-Sat: the previous session is published by then
+
+permissions:
+  contents: read
+
+# One at a time: two runs would fetch the same 18 GB twice and race on the same cache key.
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  today:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-daily-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-daily-
+      - name: the day's store, kept between runs
+        uses: actions/cache@v6
+        with:
+          path: ~/data
+          key: lobiq-data-${{ github.run_id }}
+          restore-keys: lobiq-data-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq aria2c  # 16 connections instead of one 220 KB/s stream
+      - run: cmake --preset release
+      - run: cmake --build build/release --target itch_today book_replay itch_bestex itch_surveil itch_mlofi itch_book itch_backtest ingest checkpoint gen_day
+      - name: one dated page
+        env:
+          LOBIQ_BIN: ${{ github.workspace }}/build/release/apps
+        run: |
+          args=()
+          [ -n "${{ inputs.day }}" ] && args+=("${{ inputs.day }}")
+          [ "${{ inputs.no_fetch }}" = "true" ] && args+=(--no-fetch)
+          scripts/lobiq today "${args[@]}"
+      - name: what the page says
+        run: |
+          d=$(ls -td ~/data/reports/today-* | head -1)
+          cat "$d/day.tsv"
+          grep -q "What one day of one venue cannot show" "$d/index.html"
+      - name: collect
+        run: mkdir -p out && cp -r ~/data/reports/today-* out/  # upload-artifact does not expand ~
+      - uses: actions/upload-artifact@v7
+        with:
+          name: today-${{ github.run_id }}
+          path: out
+          retention-days: 30
+      # Publishing to Pages is image.yml's job on master; this workflow uploads the page as an
+      # artifact so a dispatch can be inspected without a second publishing path.

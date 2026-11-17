@@ -21,6 +21,7 @@
 
 #include "book/tick_book.hpp"
 #include "core/parallel.hpp"
+#include "core/text.hpp"
 #include "data/store.hpp"
 #include "days.hpp"
 #include "feed/itch.hpp"
@@ -110,6 +111,7 @@ std::vector<double> read_pnl(const std::string& path) {
     std::vector<double> v;
     std::getline(f, line);
     while (std::getline(f, line)) {
+        strip_cr(line);  // a summary written on Windows ends its lines with CR LF
         const auto at = line.find_first_of("\t,");
         if (at != std::string::npos) v.push_back(std::atof(line.c_str() + at + 1));
     }

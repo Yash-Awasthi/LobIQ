@@ -44,6 +44,12 @@ jobs:
       - if: matrix.preset == 'release'
         run: scripts/check_cli.sh build/release/apps
       - if: matrix.preset == 'release'
+        name: the ledger still reproduces its synthetic-day claims
+        run: LOBIQ_BIN=build/release/apps scripts/findings.sh --check
+      - if: matrix.preset == 'release'
+        name: every advertised count still matches the tree
+        run: scripts/repo_facts.sh --build build/release --check
+      - if: matrix.preset == 'release'
         run: scripts/demo/backtest.sh
       - if: matrix.preset == 'release'
         run: LOBIQ_BIN=build/release/apps scripts/demo/paper.sh
@@ -77,10 +83,15 @@ jobs:
           base=$(git merge-base HEAD origin/master)
           [ "$GITHUB_EVENT_NAME" = push ] && base=$(git rev-parse HEAD^1)
           git worktree add "$RUNNER_TEMP/base" "$base"
+          # every binary named in scripts/gate_rows.tsv, in both trees
+          tools="gen_day ingest checkpoint book_replay itch_backtest itch_mlofi itch_hawkes itch_surveil itch_bestex pm_live"
           for d in . "$RUNNER_TEMP/base"; do
-            (cd "$d" && cmake --preset release && cmake --build build/release --target book_study book_replay pm_live gen_day ingest)
+            (cd "$d" && cmake --preset release && cmake --build build/release --target $tools)
           done
-      - run: scripts/perf_gate.sh "$RUNNER_TEMP/base/build/release" build/release
+      - name: hot paths against the base worktree
+        run: scripts/perf_gate.sh "$RUNNER_TEMP/base/build/release" build/release
+      - name: every tool against the published table
+        run: scripts/bench_gate.sh build/release --check
 
   gates:
     runs-on: ubuntu-24.04
@@ -115,10 +126,66 @@ jobs:
           sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
       - run: cmake --preset fuzz
       - run: cmake --build build/fuzz --target itch_fuzz tape_fuzz oms_fuzz ws_fuzz book_load_fuzz
-      - run: |
-          mkdir -p "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/json" "$RUNNER_TEMP/oms" "$RUNNER_TEMP/ws" "$RUNNER_TEMP/book"
-          build/fuzz/fuzz/itch_fuzz -max_total_time=60 "$RUNNER_TEMP/corpus"
-          build/fuzz/fuzz/tape_fuzz -max_total_time=60 "$RUNNER_TEMP/json"
-          build/fuzz/fuzz/oms_fuzz -max_total_time=60 "$RUNNER_TEMP/oms"
-          build/fuzz/fuzz/ws_fuzz -max_total_time=60 "$RUNNER_TEMP/ws"
-          build/fuzz/fuzz/book_load_fuzz -max_total_time=60 "$RUNNER_TEMP/book"
+      - name: fuzz, keeping any crashing input
+        run: |
+          # Without -artifact_prefix a crash dies with the runner and the only surviving bugs are the
+          # ones found outside CI. Each fuzzer writes its reproducer into $RUNNER_TEMP/artifacts, and
+          # the step after this one uploads it when this step fails.
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          # The committed corpus first: fuzz/corpus/<fuzzer>/ holds every input that once crashed, so a
+          # fixed bug stays fixed and a regression is found in seconds rather than in a week.
+          for f in itch tape oms ws book_load; do
+            mkdir -p "$RUNNER_TEMP/$f"
+            cp -r "fuzz/corpus/$f/." "$RUNNER_TEMP/$f/" 2>/dev/null || true
+          done
+          build/fuzz/fuzz/itch_fuzz      -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/itch-"      "$RUNNER_TEMP/itch"
+          build/fuzz/fuzz/tape_fuzz      -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/tape-"      "$RUNNER_TEMP/tape"
+          build/fuzz/fuzz/oms_fuzz       -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/oms-"       "$RUNNER_TEMP/oms"
+          build/fuzz/fuzz/ws_fuzz        -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/ws-"        "$RUNNER_TEMP/ws"
+          build/fuzz/fuzz/book_load_fuzz -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/book_load-" "$RUNNER_TEMP/book_load"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-inputs
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: ignore
+          retention-days: 90
+
+  # The owner develops on Windows; before this job the only evidence that a Windows checkout works
+  # was that someone said so. Release preset only: no sanitizers (they are POSIX tools here), and the
+  # seven shell-script smoke tests are not registered on Windows because the scripts name binaries
+  # without the .exe suffix (tests/CMakeLists.txt says so at configure time).
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: put the MSVC toolchain on the PATH (the presets use Ninja)
+        uses: ilammy/msvc-dev-cmd@v1
+      - uses: actions/cache@v6
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-
+      - name: point CMake at the image's vcpkg and pin it to the manifest's baseline
+        shell: bash
+        run: |
+          # The presets read VCPKG_ROOT from the environment, and the runner's own variable is not a
+          # workflow env; a new step is where it becomes one.
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          baseline=$(sed -n 's/.*"builtin-baseline": *"\([^"]*\)".*/\1/p' vcpkg.json)
+          git -C "$VCPKG_INSTALLATION_ROOT" fetch --quiet origin master
+          git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$baseline"
+          git -C "$VCPKG_INSTALLATION_ROOT" rev-parse --short HEAD
+      - run: cmake --preset release
+      - run: cmake --build build/release
+      - name: the C++ suite
+        run: ctest --test-dir build/release --output-on-failure
+      - name: every app refuses bad arguments
+        shell: bash
+        run: scripts/check_cli.sh build/release/apps
+      - name: the ledger still reproduces its synthetic-day claims
+        shell: bash
+        env:
+          LOBIQ_BIN: build/release/apps
+        run: scripts/findings.sh --check

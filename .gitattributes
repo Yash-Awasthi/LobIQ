@@ -1,0 +1,16 @@
+# Every text file is stored and checked out with LF, on every OS. core.autocrlf=true on a Windows
+# clone is what turned scripts into "bash\r" failures and made data/sample/**/*.tsv unreadable; with
+# this file the checkout is the repository's own bytes.
+* text=auto eol=lf
+
+# Declared binaries: never diffed, never converted.
+*.zst binary
+*.bin binary
+*.pcap binary
+*.png binary
+*.gz binary
+*.pdf binary
+
+# TSVs are data, matched byte for byte: the gate table and the ledger are compared exactly, and a
+# checkout that rewrote their line endings would make every row look changed.
+*.tsv -text

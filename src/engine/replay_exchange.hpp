@@ -56,6 +56,12 @@ class ReplayExchange {
     }
     const Divergence& divergence() const { return div_; }
 
+    // Real prints so far, our own fills excluded: the market's volume and notional (micro-dollars).
+    // The execution strategies size themselves on these (POV), and the backtest reports
+    // implementation shortfall against the window's VWAP.
+    std::uint64_t traded_volume() const { return traded_volume_; }
+    std::int64_t traded_notional() const { return traded_notional_; }
+
     // Applies one ITCH message of this symbol; virtual fills go to `sink`.
     template <class Sink>
     void on_itch(const std::uint8_t* msg, std::size_t len, Sink&& sink) {
@@ -156,6 +162,7 @@ class ReplayExchange {
         // ITCH marks every P message 'B', so a hidden print is matched against both sides;
         // a displayed order outranks it at the same price.
         void operator()(const itch::Trade& m) {
+            x.printed(m.price, m.shares);
             const std::uint32_t got =
                 x.virtual_fills(Side::Buy, m.price, ~0ull, m.shares, true, sink);
             x.virtual_fills(Side::Sell, m.price, ~0ull, m.shares - got, true, sink);
@@ -233,11 +240,19 @@ class ReplayExchange {
         forget_if_gone(ref);
     }
 
+    // A real execution printed: the market's traded volume and notional. Our virtual fills are
+    // not printed here, so they stay out of the market's totals.
+    void printed(std::uint32_t price, std::uint32_t shares) {
+        traded_volume_ += shares;
+        traded_notional_ += static_cast<std::int64_t>(price) * 100 * shares;
+    }
+
     template <class Sink>
     void real_exec(std::uint64_t real_ref, std::uint32_t shares, Sink& sink) {
         const std::uint64_t ref = resolve(real_ref);
         const auto r = book_.order(ref);
         if (!r) return;
+        printed(r->price, shares);
         if (ref != real_ref) {
             // The aggressor reached the mirrored order's position: fill it and any virtual
             // order ranking ahead of it.
@@ -324,6 +339,8 @@ class ReplayExchange {
     std::vector<Virt> virt_;
     std::unordered_map<std::uint64_t, Mirror> mirrors_;  // experiment only, off the hot path
     Divergence div_;
+    std::uint64_t traded_volume_ = 0;
+    std::int64_t traded_notional_ = 0;
     std::uint64_t max_ref_ = 0, virtual_count_ = 0;
     std::uint64_t next_ref_ = MatchingEngine<>::kFirstRef;
     std::uint64_t next_match_ = 0;

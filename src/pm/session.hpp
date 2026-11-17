@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/spsc.hpp"
+#include "core/text.hpp"
 #include "pm/engine.hpp"
 #include "pm/gamma.hpp"
 #include "pm/reader.hpp"
@@ -69,6 +70,7 @@ struct Session {
         std::size_t n = 0;
         for (std::string line; std::getline(f, line);) {
             ++n;
+            strip_cr(line);  // a session recorded on Windows ends its lines with CR LF
             const auto bad = [&] { return std::runtime_error(p.string() + ":" + std::to_string(n) + ": malformed line"); };
             const auto num = [&](const std::string& x, long long lo, long long hi) {
                 long long v = 0;

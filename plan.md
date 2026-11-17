@@ -1,0 +1,1073 @@
+# plan.md — LobIQ
+
+Consolidated engineering plan. Supersedes the 2026-11-23 session handoff (kept in commit
+`8bed451`): its Phase A landed, its defect log is now fixed code, and its spine — gate, budget,
+today — is this document's Phase 0.
+
+Generated 2026-11-24. Evidence base: every `.md`, `CMakeLists.txt`, `CMakePresets.json`,
+`vcpkg.json`, `.github/workflows/ci.yml`, `.gitignore`, the five fuzzers, the ten bench tools,
+`studio/server.py`, `rl/lobiq_env.py`, the FPGA RTL test, and the 381 `TEST()` declarations across
+the tree. Claims marked **verified** were checked against the tree during this pass; anything not
+marked is still an assumption, and is worded as one.
+
+**Order.** Phase 0 first, because it is the only phase that changes how the repository reads.
+Maintenance after that (corrective → preventive → perfective), then widening, depth, enterprise.
+A phase is not a schedule: subtasks inside it are unordered unless numbered.
+
+**Hierarchy.** Phase → Major → Minor → Subtask. One subtask = one PR = one command that proves it.
+
+**Done tasks stay.** A finished subtask becomes `- [x]` in place with one evidence line under it (`verified-here: <command> → <result>`). Nothing is ever removed from this list.
+
+**Tag (one per subtask).** `[C]` corrective · `[P]` preventive · `[F]` perfective · `[W]` widening ·
+`[D]` depth · `[E]` enterprise.
+
+**Rank.** `P0` blocks the identity of the project, `P1` protects it, `P2` widens it, `P3` is
+process. If a week only has room for three PRs, they come from the lowest rank present.
+
+**Method anchors.** `engineering-craft` (measure before/after, behaviour is the contract,
+mutation-grade tests), `devops-cloud` §8/§9/§10 (pre-ship gate, SLO, runbook),
+`security-operations` §5 (fuzzing, supply chain), `game-dev` §2 (determinism and state discipline),
+`design-ux` §1/§5 (audit, craft), `data-ml` §8 (provenance, evidence), `writing-docs` §1.
+
+---
+
+## 0. Verified ground truth
+
+| Fact | Measured | Source |
+|---|---|---|
+| Language / standard | C++23 (`CMAKE_CXX_STANDARD 23`), CMake floor 3.28 | `CMakeLists.txt:1,4` |
+| Toolchain in CI | Ubuntu 24.04, GCC 13; presets debug, release, native, asan, ubsan, tsan, fuzz, pgo-gen, pgo-use | `ci.yml`, `CMakePresets.json` |
+| Dependencies | gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck via vcpkg, baseline `001713e8…` | `vcpkg.json` |
+| Test cases | **430 in `ctest`** as of m0.2.1 (416 before it, from 381 `TEST()` declarations; parameterised cases expand), 1 skipped without a PMU, 7 failing only in a CRLF checkout (`bash\r`) | verified run, container, 2026-11-24 |
+| CI jobs | build (matrix), perf-gate, gates, fpga, fuzz | `ci.yml` |
+| Fuzzers | five, 60 s each per PR, **no `-artifact_prefix`**, so a crash input is lost with the runner | verified, `ci.yml:120-124` |
+| Line endings | no `.gitattributes`; a Windows checkout (`core.autocrlf=true`) fails nine tests on `bash\r`, makes `data/sample/**/*.tsv` malformed, and normalising the `.zst` files corrupts the bundled recording | verified, this checkout |
+| Studio guards | Host allow-list (`server.py:425`) and Origin check (`:546`) with four passing tests; **no per-run token** | verified |
+| Studio bind | loopback by default; `--bind 0.0.0.0` documented for containers only | `docs/STUDIO.md:8` |
+| Hot-path counters | `PerfCounters` (6 events, both hybrid PMUs summed), cachegrind instruction gate on 3 workloads ±3%, wall-clock tables under turbo control | `src/core/perf_counters.hpp`, `scripts/perf_gate.sh`, `scripts/bench_max.sh` |
+| Hardware counters here | **no PMU under WSL** (W8) and none in a default container (no `CAP_PERFMON`), so a published table cannot be sourced from `perf stat` | `docs/exec/HW.md` W8 |
+| Execution layer | TWAP / POV / Almgren-Chriss through the replayed queues, implementation shortfall in bp, latency ladder | v1.8, `tests/execution_test.cpp` |
+| Pinned demo totals | 5610.80 / 5500.90 / 8551.50, unchanged through v1.8 | verified run |
+| Real-day throughput | 18.1M msg/s on one P-core (46.89 s for 846,781,990 messages) | `docs/results/max-performance.md` |
+| Statistics already shipped | deflated and probabilistic Sharpe, SPA/MCS/PBO on sweeps, bootstrap medians with intervals, purged CV, conformal intervals | `studio/metrics.py`, `docs/METHODS.md` |
+| Missing docs | `CONTRIBUTING.md`, `docs/ONBOARDING.md`, `docs/RUNBOOK.md`, `scripts/verify.sh` do not exist | verified |
+| Present docs | `docs/exec/{ARCH,DECISIONS,DESIGN,HW,INDEX,PERF,PHASES,REFS,RESULTS,SECURITY,VENUE}.md` do exist | verified |
+
+**Already done — do not re-plan these.** Said explicitly because a plan that re-proposes finished
+work is how trust in a plan dies: the studio already refuses cross-origin POSTs, foreign `Host`
+headers, ordinary form posts and path traversal (four passing tests, `test_studio.py`); RL has a
+`ctest` entry (`tests/CMakeLists.txt:39`, `RL.AgentThatJoinsIsNaive`); multiple-testing correction
+and interval estimates are already in every sweep report; `docs/exec/INDEX.md` and
+`docs/exec/SECURITY.md` exist; the demo totals are asserted, not published loosely.
+
+**Non-goals this plan does not silently break** (from `docs/exec/DECISIONS.md`). **D1** no live
+order entry, no venue keys, no signing code. **D11** a killed run resets only by hand. **D13** no new
+web surface beyond read-only metrics and the existing dashboard. **D15** the ITCH side is frozen
+except keeping tests green. **D21** paper fills are decided by trade price against our quote, never
+by feed side. Two items below would need a reversal of D13 or D15; §8 lists them rather than hiding
+them.
+
+**Invariants to preserve.** Integer micro-units only (Px 1e-4 USD, Qty 1e-6 share, Usd 1e-10); same
+day and seed → same report hash, `scripts/check_parity.sh` SAME; the kill switch trips on any risk
+rule, SIGUSR1 or `KILL`, reset is manual; paper fills by price, never by feed side; pinned totals are
+regression oracles — changing one needs a CHANGELOG entry and a measured reason.
+
+---
+
+## 1. Phase 0 — The spine: make the depth visible and checkable (P0)
+
+Twelve tools and 34 documents read as a sampler because nothing on the surface proves they are one
+engine, and because every number is already good, which is the least believable thing a repository
+can be. Three additions fix that without removing a feature. All are additive, local and
+deterministic, so D1/D13/D15 are untouched.
+
+### M0.1 The gate: one table over every tool, checked by CI
+
+**Why.** The low-level machinery exists (`PerfCounters`, the cachegrind gate, `bench_max.sh`) but
+nothing publishes it as one table, so "low-level C++" is a claim rather than a measurement. A
+reader's verification budget is one click; give them one table that CI keeps honest.
+
+**Done when.** One generated file lists every tool on one bounded workload, CI fails when a row
+moves, and the README links it with one sentence.
+
+- [x] `scripts/bench_gate.sh [BUILD] [--write|--check]`: 10 rows (book_replay tick/map, ingest, two
+      backtest strategies, mlofi, hawkes, surveil, bestex, pm_live replay); cachegrind instructions
+      per run; the tool's own digest where it prints one (BBO hash per symbol, pm_live
+      `decision_hash`); `--write` rewrites `docs/results/gate.tsv` + `gate.md` with a machine block,
+      `--check` fails beyond ±3 % or on a changed digest. `[C]`
+      verified-here: `scripts/bench_gate.sh /build/release --write` in a WSL2 container (GCC 13.3,
+      one thread) → 10 rows in 7m43s, `docs/results/gate.tsv` + `gate.md` written; a second run with
+      `--check` → all rows within 3 %, every digest unchanged, exit 0. Both failure paths measured:
+      `book_replay:tick` baseline +5 % → exit 1; `pm_live:replay` digest zeroed → exit 1.
+- [x] Two columns with two different guarantees, stated in the doc: instructions (cachegrind,
+      machine-independent, CI-gated) and ns/event (reference box, turbo off, published, never gated
+      on a shared runner). `[C]`
+      verified-here: `scripts/bench_gate.sh /build/release --write` → `gate.md` carries both
+      paragraphs and a generated spread line (`book_replay:tick`: 3 runs spanned 223.7-942.8
+      ns/event, +126 %), while `awk -F'\t' '{print NF}' docs/results/gate.tsv | sort -u` → `4`, so
+      the time column is not in the baseline and no `--check` can fail on it; that `--check` → exit 0.
+      needs-verify: turbo was `unknown` (WSL2, no `intel_pstate`), so the "turbo off" half of the
+      column's contract is stated in the doc but not satisfied by this measurement; it needs the
+      bare-metal reference box.
+- [x] `scripts/perf_gate.sh`: matrix 3 → 10 workloads, same ±3 % rule and base-vs-head worktree. `[P]`
+      verified-here: rows moved to `scripts/gate_rows.tsv` (shared with `bench_gate.sh`,
+      `wc -l` → 10) so the two matrices cannot drift; `perf_gate.sh build/release build/release` →
+      10 rows, every row +0.00 %, exit 0, 12m56s; `perf_gate.sh build/release build/head` with
+      `head/apps/itch_bestex` replaced by a stub → that row −99.61 %, exit 1. `bench_gate.sh --check`
+      after the same refactor → exit 0 with the published counts unchanged.
+- [x] Wire `--check` into the `perf-gate` CI job; keep the job inside its 60-minute timeout. `[P]`
+      verified-here: `.github/workflows/ci.yml` perf-gate builds every app named in
+      `scripts/gate_rows.tsv` in both trees and runs `perf_gate.sh <base> build/release` then
+      `bench_gate.sh build/release --check`; YAML parses (`js-yaml`), timeout stays 60. Measured
+      budget, one thread: 10-target build 1m31s ×2 trees, `perf_gate` 12m56s, `bench_gate --check`
+      8m10s → ~24 min. `book_study` left the target list: neither script measures it now.
+      needs-verify: the job itself has not run on a GitHub runner from this shell.
+- [x] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
+      verified-here: `LOBIQ_BIN=build/release/apps scripts/lobiq gate --check` → the 10-row diff table,
+      `all rows within 3% and every digest unchanged`, exit 0, 5m54s; `LOBIQ_BIN=<dir with only a stub
+      itch_backtest> lobiq gate --check` → `bench_gate: no tools in …`, exit 2 (the exit code is
+      forwarded, not swallowed); `lobiq help` lists the command; README *Tests* carries the paragraph
+      naming `docs/results/gate.md` and saying which column is gated and which is not.
+
+### M0.2 `lobiq budget`: make a past measurement decide something today
+
+**Why.** "It replays the past — so what?" A replay cannot predict, but it prices mechanisms, and a
+price is a decision: is colocation worth it, what size keeps shortfall under Z bp, does this strategy
+survive the latency I can actually buy.
+
+**Done when.** One command prints a decision with the range it was measured over, and refuses to
+invent a number it did not cross.
+
+- [x] `src/backtest/budget.hpp`: `crossing(x, y, level)` (piecewise-linear first crossing, NaN when
+      the curve never crosses) and `largest_under(x, y, limit)`, both allocation-free and tested
+      (`tests/budget_test.cpp`: inside, outside, exactly on a knot, empty span, NaN). `[C]`
+      verified-here: `lobiq_tests --gtest_filter="Budget.*"` → 14 tests pass; three mutations each
+      killed by 2-4 of them (interpolation → right knot; "nothing reaches the target" → last knot;
+      "nothing is under the limit" → first knot), restored → 14 pass. `ctest` → **430 cases**
+      (the plan's 416 + these 14), 423 pass; the 7 that fail are the CRLF scripts (`bash\r`, M1.1)
+      and pass 7/7 once `tests/*.sh` is stripped of `\r` — measured, not pre-existing-assumed.
+- [ ] `apps/itch_latency.cpp --budget --fees MICRO_PER_SHARE --target-bp BP [--sizes …]`: reuses the
+      ladder it already runs, prints machine-readable lines first
+      (`budget\tmaker\tbreakeven_us\t…`) then the human block; fees stay in the repository's native
+      micro-dollars, and the report converts to bp. `[C]`
+- [ ] Docs: METHODS "From a ladder to a budget" (the two interpolations, and why NaN is the honest
+      answer), STRATEGIES cross-reference, README one-liner. `[C]`
+
+### M0.3 Present tense: `lobiq today` and `lobiq findings`
+
+**Why.** The published artifact is always last year. The cheapest way to stop showing 2025 is to run
+the instrument on the most recent day Nasdaq publishes and publish that, dated.
+
+**Done when.** A dated page exists for a real day, built by one command, and a missing day produces
+a clear error rather than an empty report.
+
+- [x] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
+      (`curl -sfI … S$(mmddyy)-v50.txt.gz`), fetch with `ingest_day.sh` (the server throttles one
+      connection to ~220 KB/s; aria2c opens 16), then run the report bundle: replay rate and
+      invariants, `bestex`, `surveil`, `mlofi` on the top 25, three books, one `exec` shortfall run,
+      and that day's gate row. `[W]`
+      verified-here: `scripts/daily.sh --no-fetch` (default `--days 400`) → `no store for 2026-06-12`,
+      the newest day actually on the server, resolved in 105 s; `scripts/daily.sh
+      /tmp/lqdata/store-S010725-v50` → six steps in one run, `summary.csv` parses as 6 rows ×
+      3 fields, `books.txt`/`replay.tsv`/`bestex.tsv`/`surveil.tsv`/`mlofi.tsv`/`exec.tsv` written;
+      `--only replay,books` runs two steps and says the others were left out; `--nope` → exit 2;
+      `--no-fetch` with no store → exit 1 naming the store.
+      deviation: "the last seven days" is wrong twice over, measured 2026-11-24. The publisher lags
+      this clock by 165 days (newest day on the server: 2026-06-12), so a seven-day probe finds
+      nothing; and publication is not a contiguous prefix (S061126 is 17.9 GB and exists, S061026 is
+      404). The resolution therefore probes newest-first, 25 dates per request (0.3 s per date
+      instead of 2.5 s), and takes the first chunk that answers. Default `--days` is 400.
+      needs-verify: the real-day end-to-end run. One day is 17,894,268,560 bytes, i.e. ~22 h at the
+      server's 220 KB/s single-connection throttle, so the fetch path and the bundle are proven
+      here against the live resolver and against a local store, not against a freshly downloaded
+      day. The gate-row step stays off by default for the same reason and is unexercised.
+- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
+      block and a blunt note on what one day of one venue cannot show. `[W]`
+      verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
+      `index.html`, `summary.csv` (6 timed rows), `log.txt`, `day.tsv` (the measured facts) and one
+      file per step; machine block `today date 2025-01-07 … symbols 1, messages 375565, rate_mps 0.4,
+      check_fail 0, shortfall 69.25 bp, synthetic 1`; page text carries the same numbers, the note
+      "Synthetic day … real measurements of a fake day", and the section "What one day of one venue
+      cannot show". `check_cli.sh` includes `itch_today` and still refuses every bad argument (exit 0);
+      `ctest` suite 416 passed, 1 skipped.
+      deviation: the numbers on the page come from `day.tsv`, written by the step that measured them —
+      not recomputed by the renderer, which had produced a 2.93 M/s "rate" out of a 128 ms process
+      wall time against daily.sh's own 0.4 M/s. The renderer formats; the measurer measures.
+- [x] Optional `daily.yml`: `workflow_dispatch` first, then a nightly `schedule:` caching `~/data`
+      and uploading the page as an artifact; reuse `image.yml`'s Pages mechanics rather than
+      inventing a second publishing path. `[E]`
+      verified-here: `.github/workflows/daily.yml` parses (js-yaml: one job, 11 steps) and all seven
+      `run:` blocks pass `bash -n`; the workflow's own assertion (`cat day.tsv`, then
+      `grep "What one day of one venue cannot show" index.html`) passes against a page this session
+      built; `schedule:` is written and commented out, per this subtask's "manual first". The cache
+      carries `~/data` between runs so a `no_fetch` dispatch replays a day already paid for.
+      needs-verify: one real dispatch on a runner (download 17.9 GB with aria2c, then the bundle).
+      Not attempted here: the download alone is ~22 h at the single-connection throttle and needs
+      GitHub's bandwidth, not this laptop's. Publishing stays image.yml's Pages job: this workflow
+      uploads an artifact, deliberately, so there is still one publishing path.
+- [x] `lobiq findings`: a ledger of claims, each with command, data range, result file and commit;
+      `--check` re-runs the synthetic-day claims in CI. `[W]`
+      verified-here: `docs/results/findings.tsv` (7 rows) → `lobiq findings --write` renders
+      `docs/results/findings.md`; `lobiq findings --check` with a store → 7 ok, 0 failed, exit 0; with
+      no store at all → builds `gen_day 7 390 | ingest` itself and still 7 ok in 10.5 s; pointed at a
+      seed-8 store → 3 failed (`replay-book`, `budget-size`, `exec-shortfall`), exit 1;
+      `lobiq findings --nope` → exit 2. `ci.yml` release step runs `findings.sh --check` (js-yaml:
+      13 build steps).
+      deviation: the "data range" column is the data, and the one row whose assertion was too weak
+      (`breakeven_us` matched the table header and survived a mutation) now filters the machine row
+      and asserts the value `nan`, so the seed-8 store can no longer pass it by accident.
+
+### M0.4 Say what the layers are (documentation, no code)
+
+- [ ] README gains a 12-line layer block above the existing feature list — core (ns/µs replay,
+      book, matching, venue, gate) → models (OFI, micro-price, queue value, GARCH/HAR, Hawkes, HMM,
+      ridge, options, execution, deflated Sharpe) → apps (CLI, studio, Polymarket paper stack,
+      reports). Nothing is deleted; the reader is told which layer is the point. `[F]`
+- [ ] `docs/FIRMS.md` becomes a comparison table: what each firm describes, what this implements, the
+      measured number, what it does not do. `[F]`
+- [ ] One negative result promoted to the front: the maker/queue results in
+      `docs/results/maker-walkforward.md` (the maker loses money on those days; the
+      "improves with latency" artifact is the inventory path). A repository where every number is
+      good is one nobody believes. `[F]`
+
+---
+
+## 2. Phase 1 — Corrective: make a second machine produce the same result (P1)
+
+### M1.1 End the CRLF class of failure
+
+**Why.** The owner's own OS cannot clone this repository into a green suite. That is a correctness
+defect, not a convenience, and it costs every Windows contributor an hour before their first line.
+**Done when.** A fresh Windows clone runs green with no manual conversion, and Linux is unaffected.
+
+- [x] `.gitattributes`: `* text=auto eol=lf`, `*.zst binary`, `*.bin binary`, `*.tsv -text`,
+      `*.pcap binary`. Then `git ls-files --eol | grep -v i/lf` lists only declared binaries. `[C]`
+      verified-here: `git ls-files --eol` → 333 `i/lf w/lf`, 6 `i/-text` (the declared binaries), 0 CR
+      bytes in scripts/lobiq, daily.sh, findings.sh, gate.tsv; fresh clone on Linux and a
+      `core.autocrlf=true` Windows clone both show `i/lf w/lf` for all 333 text files (m1.1.1).
+- [x] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
+      opaque `bash\r` failures. `[C]`
+      verified-here: one CR injected into `scripts/lobiq` → `CRLF checkout: 1 file(s) … scripts/lobiq`,
+      exit 1; clean tree → `-- line endings: 0 offenders` in 0.34 s; `Repo.LineEndings` 1.3 s (m1.1.2).
+- [x] TSV readers strip `\r`, with a CRLF fixture that must parse identically. `[C]`
+      verified-here: `Text.*` 4/4 (`tests/text_test.cpp`); CRLF `findings.tsv` → `--print` byte-identical
+      and `--check` 7 ok 0 failed, and 3 ok 4 failed once the strip is removed (m1.1.3).
+- [x] A test that opens the bundled `.zst` and asserts the record count, so corruption is caught
+      rather than discovered. `[C]`
+      verified-here: `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor` — 20,685 messages, walk ends
+      on the last byte; truncated bundle → `the bundled .zst decompressed to nothing` (m1.1.4).
+- [x] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
+      first green run recorded in STATUS. `[P]`
+      verified-here: js-yaml parses 6 jobs (`windows` 9 steps), `bash -n` on all six run blocks,
+      `check_cli.sh` exit 0, `ctest -N` 437; STATUS carries `needs-verify:` for the first runner run (m1.1.5).
+
+### M1.2 The studio's one missing guard: a per-run capability token
+
+**Why, corrected.** The server already answers only loopback `Host` names and refuses a foreign
+`Origin`, a form post and a traversal path, with four passing tests — that part is done. What is
+still open is a page that is same-origin-ish to the browser (a hostile tab that can address
+`127.0.0.1`) driving runs, and there is no token, so nothing distinguishes the studio's own UI from
+anything else that can reach the port.
+**Done when.** A mutating call without the token gets 401, and the UI never exposes the token in a
+URL other origins can read.
+
+- [x] Per-process random token, minted at start, delivered in a `SameSite=Strict` cookie or a
+      `<meta>` tag the JS reads; required on every mutating call; 401 with a named reason otherwise. `[C]`
+      verified-here: `Security.test_a_page_that_is_not_the_studios_own_cannot_mutate` → 401 for an empty
+      and a wrong token (including `/api/kill`), and the suite fails when the check is removed;
+      `/api/token` is 404, `app.js` sends `X-Lobiq-Token` (m1.2.1).
+- [x] Assert every tool argument is either an enum from `studio/catalog.json` or matches a strict
+      pattern (number, symbol, path under `LOBIQ_DATA`); 400 otherwise. Test traversal, absolute
+      paths and symlinks outside `LOBIQ_DATA`. `[P]`
+      verified-here: `inside()` refuses `..`, absolute and symlinked paths; `enum()` refuses a name the
+      catalog does not list; chain traversal, `/etc/passwd.csv`, a symlink to `/tmp` and `alpha:..` all
+      400; 39 studio tests OK (m1.2.2).
+- [x] Kill the child process group on client disconnect and on shutdown (test with a long
+      `pm_live`); cap concurrent runs and total runtime, 429 with the reason. `[C]`
+      verified-here: the `Lifecycle` class (5 cases) on a `lobiq demo` whose first tool never returns:
+      disconnect, cancel, 429 at a limit of 1, the 1-second clock, and `stop_all`; all five fail when
+      the kill is `proc.terminate()` instead of the group (m1.2.3).
+
+### M1.3 Make the advertised numbers generated
+
+**Why.** "416 tests" was hand-typed; the tree has 381 `TEST()` declarations, and only a `ctest -N`
+explains the gap. Nothing else in this repository is allowed to be typed-in — the counts should not
+be either.
+**Done when.** Every count in README/STATUS comes from a command in the repository, and CI fails on
+drift.
+
+- [x] `scripts/repo_facts.sh [--json]`: `ctest -N` case count, source lines, tool count, fuzzer
+      count, preset count, dependency versions, current demo totals. `[C]`
+      verified-here: `--check` ok on README and STATUS for in-tree and out-of-tree builds; one edited
+      number → `the block in README.md is stale` with the diff, exit 1; `--json` one object (m1.3.1).
+- [x] Generated blocks in STATUS and README, checked by CI. `[C]`
+      verified-here: `Repo.Facts` in ctest (2/2 with `Repo.LineEndings`), CI runs the same `--check` on
+      the release preset, a deleted marker fails, and adding the test moved the count 437 → 438 as a
+      red check (m1.3.2).
+
+### M1.4 Fix the fuzz evidence gap
+
+**Why.** Five fuzzers, 60 s each, **no `-artifact_prefix`**: any crash dies with the runner, so the
+only surviving bugs are the ones found outside CI.
+**Done when.** A crash is a committed regression input.
+
+- [x] `-artifact_prefix=` into a workspace path, uploaded as a CI artifact on failure. `[C]`
+      verified-here: forced crash wrote `crash-b5e4517c…` into the artifact directory; the upload step
+      runs only on failure; fuzz job parses as 7 steps (m1.4.1).
+- [x] On a crash: the input goes to `fuzz/corpus/<fuzzer>/` with a `TEST()` that replays it. `[C]`
+      verified-here: `Fuzz.<fuzzer>.Corpus` (`-runs=0`); a committed crashing input failed
+      `ctest -R Fuzz.tape` with `libFuzzer: deadly signal`, and is not registered when the corpus is
+      empty (m1.4.2).
+- [x] Weekly 10-minute-per-fuzzer run with the corpus cached between runs, and the totals recorded
+      in `docs/exec/SECURITY.md`. `[P]`
+      verified-here: `.github/workflows/fuzz-weekly.yml` (Mondays 04:17 UTC, 600 s default, corpus
+      cached, 90-day artifacts) parses and every run block passes `bash -n`; local 60 s totals for all
+      five fuzzers are in SEC-G4b. needs-verify: the first scheduled run (m1.4.3).
+
+### M1.5 Publish the evidence the v1.8 work only asserts
+
+- [ ] The ladder is flat below 250 µs on synthetic days because `gen_day` prints ~16 events/s. Add a
+      real-day ladder (bounded to the first N million messages) and publish where it bends — this
+      needs the D15 reversal in §8. `[D]`
+- [ ] Execution shortfall on three real days with different drift signs, published together so the
+      result is not one-sided. `[C]`
+- [ ] `docs/results/execution-quality.md` says which number is synthetic and which is real. `[C]`
+
+### M1.6 Small debts
+
+- [ ] `studio/server.py` shells out to `bash`; on Windows that needs Git Bash. Detect and print it
+      instead of failing at run time. `[C]`
+- [ ] `fpga/itch_rtl_test.cpp` runs in CI simulation; add it to the local verify path so it is not
+      CI-only. `[C]`
+- [ ] `bench/endian_bench.cpp` and `bench/fork_bench.cpp` are referenced by no document: state what
+      they establish or delete them. `[F]`
+
+---
+
+## 3. Phase 2 — Preventive: keep the measurement culture honest (P1)
+
+A repository that publishes numbers lives on its gates. These make the gates harder to fool,
+including by its own author.
+
+### M2.1 Compiler and standard coverage
+
+**Why.** CI proves one compiler on one distribution for a codebase that claims C++23 and is developed
+on Arch. Conformance bugs surface on the second compiler, not on the first.
+**Done when.** Two GCC and two Clang versions build and test green.
+
+- [ ] Matrix: GCC 13 + current stable, Clang 18 + current stable on release; debug only on the newest
+      pair, to bound CI minutes. `[P]`
+- [ ] A `warnings` preset with `-Wconversion -Wsign-conversion -Wshadow`; fix, or suppress per file
+      with the reason in a comment. `[P]`
+- [ ] `clang-tidy` (bugprone, performance, modernize) on changed files per PR; full tree weekly. `[P]`
+- [ ] Record compile time per target; fail on a 15 % regression against the base branch. `[P]`
+
+### M2.2 Test depth
+
+- [ ] Coverage on release (`gcovr` or `llvm-cov`), floor per module, ratchet upward, report as an
+      artifact. `[P]`
+- [ ] Mutation testing on `src/exec`, `src/backtest/risk`, `src/pm/oms` with a score floor; a
+      surviving mutant is either killed or argued equivalent in the PR. `[P]`
+- [ ] Property tests with the RapidCheck already in `vcpkg.json`: price/qty/Usd arithmetic never
+      overflows or rounds, the OMS state machine never reaches an illegal state, and book invariants
+      hold under any message permutation. `[P]`
+- [ ] Differential test map-book vs tick-book over every symbol of a real day, weekly. `[P]`
+- [ ] Flake detection: ten runs of the suite, and a test whose result changes is a failure. `[P]`
+
+### M2.3 Reproducibility
+
+- [ ] `scripts/verify.sh`: configure → build → ctest → parity → demos → CLI → security gates, one
+      command, documented as the pre-push gate (it does not exist yet). `[P]`
+- [ ] Reproducible binaries: honour `SOURCE_DATE_EPOCH`, strip build paths, assert two builds of the
+      same commit hash identically. `[P]`
+- [ ] Pin the dev container by digest and record it in `docs/BARE_METAL.md`. `[P]`
+- [ ] vcpkg baseline policy: one bump per quarter with the dependency diff and a test run in the PR. `[P]`
+
+### M2.4 Performance gates that do not lie
+
+**Why.** Instruction counts are stable; wall-clock numbers on a laptop move with turbo and thermals.
+Mixing them is how a gate starts failing for reasons nobody can act on.
+**Done when.** Every gate states its variance and its threshold, and every published timing names
+its machine.
+
+- [ ] `docs/exec/PERF.md`: which gates use instructions (stable) and which use time (turbo off, pinned
+      core, N runs, median and IQR). `[P]`
+- [ ] Perf gate: fail on > 1 % instruction regression per hot path, and on an IQR above 2 % across
+      five runs. `[P]`
+- [ ] A "no allocation on the hot path" test: a counter around book update and OMS step must stay at
+      zero. `[P]`
+- [ ] LLC- and branch-miss counters on the three hottest loops, published with the machine state. `[P]`
+
+### M2.5 Extend the existing security gates
+
+**Why, corrected.** `docs/exec/SECURITY.md` already has trust boundaries, rules and a gate list.
+What it does not cover is the token model from M1.2, the container, or the supply chain.
+
+- [ ] Extend `SECURITY.md` with the studio token model, the container threat surface and the
+      dependency supply chain. `[P]`
+- [ ] Container runs non-root, read-only root filesystem, no capabilities; the demos still pass. `[P]`
+- [ ] `trivy` or `grype` on the image and `pip-audit` on the Python; allowlist entries carry an
+      expiry date. `[P]`
+- [ ] Secret scan (`gitleaks`) plus a check that no `.pem`, `.key` or `.env` is tracked. `[P]`
+
+---
+
+## 4. Phase 3 — Perfective: faster builds, clearer code (P2)
+
+### M3.1 Toolchain
+
+- [ ] Raise the CMake floor after the CI image and the Arch package both have it; state the new
+      floor in README rather than in a commit message. `[F]`
+- [ ] One-page ADR on C++26: adopt only what removes code (`std::expected` replacing the emulation,
+      contract assertions). `[F]`
+- [ ] Make `pgo-use` the default release path in the container and record the measured gain per
+      tool. `[F]`
+- [ ] `lld` or `mold` in the dev container when present, with the link-time delta recorded. `[F]`
+
+### M3.2 Build speed
+
+- [ ] `ccache` in CI and in the container; publish cold and warm build times. `[F]`
+- [ ] Split the test binary per area (`core`, `book`, `exec`, `pm`, `research`) so a change rebuilds
+      only its own. `[F]`
+- [ ] `-ftime-trace` on the five slowest translation units, then remove the worst include chains
+      with a measured before/after. `[F]`
+
+### M3.3 Code shape
+
+- [ ] List the ten largest headers in `src/backtest`, `src/exec`, `src/pm` and split by
+      responsibility (header-only project, so no ABI constraint). `[F]`
+- [ ] One error type per layer, no exceptions on hot paths, with a test asserting no throw path is
+      reachable from the book update. `[F]`
+- [ ] Normalise `apps/`: one tool, one `main`, shared `args.hpp` and `backtest_cli.hpp`; document the
+      pattern in CONTRIBUTING. `[F]`
+- [ ] Delete code with no test and no app reference (see M1.6). `[F]`
+
+### M3.4 Documentation as a product
+
+- [ ] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
+- [ ] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
+- [ ] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
+      it silently. `[F]`
+- [ ] One generated diagram per subsystem (book, OMS, SimVenue, studio) from source-level structure. `[F]`
+
+### M3.5 Developer loop
+
+- [ ] `make verify` calling `scripts/verify.sh`, with the expected duration printed. `[F]`
+- [ ] `docs/ONBOARDING.md`: clone → green tests in ten steps for Linux, WSL and Windows. `[F]`
+- [ ] Dev container: vcpkg and ccache pre-warmed; target a first green test under 15 minutes. `[F]`
+- [ ] `make demo`: all three demos, printing the pinned totals with a pass/fail line. `[F]`
+
+---
+
+## 5. Phase 4 — Widening: more surface from the same engine (P2)
+
+Everything here stays local, deterministic and read-only — except where noted, and those two items
+need §8 first.
+
+### M4.1 Studio as the daily driver (needs the D13 decision)
+
+- [ ] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
+- [ ] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
+- [ ] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
+- [ ] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
+- [ ] Export a run bundle (params + log + report + hash) for sharing. `[W]`
+
+### M4.2 Research surface
+
+- [ ] Cross-day aggregation: one command over every stored day, emitting n, mean and interval. `[W]`
+- [ ] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
+      command. `[W]`
+- [ ] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
+      multi-day claims. `[W]`
+
+### M4.3 RL environment
+
+**Why.** It works and is already tested (`RL.AgentThatJoinsIsNaive`), but it is one symbol, one day,
+and undocumented. That is a capability nobody can use.
+
+- [ ] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
+- [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
+- [ ] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
+- [ ] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
+
+### M4.4 FPGA
+
+- [ ] Parse the full ITCH message set in RTL, with coverage stated per message type. `[W]`
+- [ ] Throughput and latency from simulation, with testbench parameters recorded. `[W]`
+- [ ] Optional synthesis report for a small part, labelled unverified on hardware. `[W]`
+
+### M4.5 Packaging
+
+- [ ] Static Linux binary (`-static-libstdc++` or musl) so users need no matching libstdc++. `[W]`
+- [ ] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
+- [ ] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
+
+---
+
+## 6. Phase 5 — Depth: where this project gets hard to copy (P2)
+
+### M5.1 Latency depth on real data (needs the D15 decision)
+
+- [ ] A real-day ladder from 250 µs to 500 ms, with the bend point published per strategy. `[D]`
+- [ ] Where latency is spent: parse, book update, signal, OMS, SimVenue — one histogram per stage. `[D]`
+- [ ] Jitter: p99.9 and max per stage on a pinned core, turbo off, with the measurement floor of the
+      machine stated. `[D]`
+- [ ] Cache and TLB cost of a second symbol on the same thread. `[D]`
+- [ ] PGO stability: three PGO builds from three different days, spread of hot-path instruction
+      counts published. `[D]`
+
+### M5.2 Correctness depth
+
+- [ ] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
+- [ ] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
+      settlement — each asserting the recovery path and the kill-switch behaviour. `[D]`
+- [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
+      reconcile to the last unit. `[D]`
+- [ ] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
+      accumulators use `__int128` where they can exceed it. `[D]`
+- [ ] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
+      documented as unsupported. `[D]`
+
+### M5.3 Research depth
+
+**Why, corrected.** The statistical machinery is not missing — deflated and probabilistic Sharpe,
+SPA/MCS/PBO on sweeps, bootstrap medians with intervals, purged CV and conformal intervals all
+ship. What is missing is coverage and reproduction: how many results can be rebuilt from one command,
+and how many are stated as a claim with a confidence label.
+
+- [ ] Every reported result states its train window, test window and whether the rule was chosen
+      before the test data was seen. `[D]`
+- [ ] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
+- [ ] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
+- [ ] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
+      side (the machinery exists; the reporting is the gap). `[D]`
+
+### M5.4 Studio interface craft
+
+Method: `design-ux` §1/§5 — screenshot every page, measure it, three candidate fixes per problem,
+score them, implement the winner, re-shoot.
+
+- [ ] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
+- [ ] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
+- [ ] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
+      with a copy button. `[D]`
+- [ ] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
+- [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
+- [ ] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
+- [ ] Reduced motion, and a no-JS fallback that still lists results. `[D]`
+
+---
+
+## 7. Phase 6 — Enterprise, trimmed to what a reader would notice (P3)
+
+The full enterprise list (SLOs, incident postmortems, cosign, SBOM, `.deb`/AUR/Homebrew, generated
+CHANGELOGs) is process theatre for a repository with one maintainer and no users. These five earn
+their place; the rest is in "deliberately not now" at the end.
+
+- [ ] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
+      ships a migration note, because those files are the repository's real API. `[E]`
+- [ ] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
+      sanitizer reports, fuzz crash, container will not start — each with the first diagnostic
+      command. `[E]`
+- [ ] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
+      numbers in every PR), and the D-number rules that stop a contributor adding live order entry
+      or a second web surface. `[E]`
+- [ ] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
+      asserted. `[E]`
+- [ ] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
+
+**Deliberately not now**, with reasons so the omission is visible: cosign and SBOM (no distribution
+channel needs them yet), SLOs and incident templates (a one-person repository has no on-call),
+`.deb`/AUR/Homebrew (three package formats for zero users; the container is the distribution), a
+comparison against an external implementation (it would need a fair, funded measurement, and a
+shallow one is worse than none), and a generated CHANGELOG (the hand-written entries carry the
+reasoning, which is the part worth keeping).
+
+---
+
+**Out of scope by owner decision** (absorbed from the deleted `docs/ROADMAP.md`; the
+reasons are the point, so nothing here is a backlog item):
+
+- **Live order entry: never** (DECISIONS D1). The code has no order path and a CI gate
+  keeps it that way.
+- Miss-probability research for the arbitrage executor: it would need a model estimated
+  on early days and tested on later ones — a research step, outside this engineering
+  project (D12).
+- Maker rebates (VENUE F18: 15–25 % of fees by category): the simulated venue leaves
+  them out, so maker PnL is understated.
+- Cancel-only and closed-only market modes (VENUE F12): never seen in the recordings, so
+  there is nothing to test a model against.
+- System zstd, LZ4, zlib-ng and OpenSSL instead of vcpkg: the vcpkg build works in CI.
+- Bloomberg, FRED, Tiingo, Quiver: daily research data with no use in this pipeline.
+- Discounted cash-flow valuation: it needs company fundamentals that no source here
+  provides; it would be a separate product.
+
+
+## 8. Decisions this plan needs from the owner
+
+1. **D13 — studio surface.** M4.1 (run queue, comparison, favourites, export) is new web surface.
+   Either write the ADR that supersedes D13 for *read-and-drive* studio features and strike the one
+   clause, or drop M4.1. Nothing in Phase 0 needs it.
+2. **D15 — ITCH frozen.** M1.5 and M5.1 need replayed real days. Note the precedent: v1.8 already
+   added observational counters (`traded_volume`/`traded_notional`) to the replay exchange because
+   execution could not be measured without them. Either that is the sanctioned form of D15 work
+   (observational only, tests green, demo totals unchanged) or it was a violation to be recorded —
+   the ADR should say which, and M1.5 follows it.
+3. **`kill_loss` default.** A parent order larger than about $5,000 of risk gets stopped part way at
+   the current default. Keep it (a parent should not be exempt from risk) and document it, or give
+   `itch_backtest` a higher default when `qty=` is present. This plan assumes keep-and-document.
+4. **`Dockerfile.dev`** is untracked: keep it as the documented no-WSL build path, or delete it. The
+   dev container already builds the same tree.
+5. **Version.** v1.8 is already in the CHANGELOG for the execution work; Phase 0 would make it v1.9
+   or v1.10. One entry per landed phase, or one entry per release tag?
+
+---
+
+## 9. Sequencing, in weeks
+
+Order is value first, not hygiene first: the gate table is what makes the low-level claim checkable,
+and the budget command is what makes a replay worth running.
+
+| Week | Content | Why it is here |
+|---|---|---|
+| 1 | M0.1 gate, finished and committed (Phase B is in flight) | only artifact that proves the engine over every tool |
+| 2 | M0.2 budget | turns a measurement into a decision |
+| 3 | M0.3 `today`, M0.4 layers | stops the repository showing last year |
+| 4 | M1.1 CRLF, M1.3 generated counts, M1.4 fuzz artifacts | the three cheapest correctness debts |
+| 5 | M1.2 token, M1.5 real-day evidence | the two claims most worth making solid |
+| 6+ | Phase 2, then Phase 3 | preventive hygiene, now with something to protect |
+
+---
+
+### 9.1 Exit gates per wave
+
+§9 says what happens in which week; this says how a week is *known* to be finished.
+Effort: **S** ≤ 1 day, **M** 2–3 days, **L** 1–2 weeks.
+
+| Wave | Majors | Effort | Exit gate (a command, not a feeling) |
+|---|---|---|---|
+| W0 | M0.1–M0.4 | M+S+S+S | the gate table is committed and a stranger can read one table per tool; `lobiq budget` answers a past run; `lobiq today` shows the current state |
+| W1 | M1.1, M1.3, M1.4 | S+S+S | a Windows checkout passes `ctest` with no normalising step; every count in the docs is generated; `build/fuzz/fuzz/* -artifact_prefix=…` leaves an input behind on a forced crash |
+| W2 | M1.2, M1.5, M1.6 | M+M+S | studio refuses a request without the per-run token; the real-day evidence table is generated; the six small debts are closed |
+| W3 | M2.1–M2.5 | M+M+M+M+M | asan/ubsan/tsan presets run in CI; coverage floor enforced; perf gate stable across two consecutive runs; the two security gates extended |
+| W4 | M3.1–M3.5 | M+M+S+M+S | toolchain pinned; build time recorded before/after; `docs/` covers onboarding |
+| W5 | M4.1–M4.5 | L+M+M+M+M | each new surface has a `ctest` entry and a doc section; D13 decision applied |
+| W6 | M5.1–M5.4 | L+M+M+M | each claim has a table and a script; the latency depth table is generated |
+| W7 | Phase 6 items | M | `docs/RUNBOOK.md` exists with one command per failure mode; support matrix enforced by CI |
+
+Rules:
+
+1. A wave closes only when its gate command is pasted into the wave's release note.
+2. W1's three items are cheap and independently revertible; they are not allowed to
+   wait behind the M0 spine, because they are what makes a second machine useful.
+3. W3's sanitizer matrix gates W4–W6. Nothing new is added while asan is red.
+4. The D13/D15 decisions in §8 block M4.1 and M5.1 only; everything else proceeds.
+
+---
+
+## 10. Risk register
+
+| # | Risk | Prob | Impact | Detection | Mitigation |
+|---|---|---|---|---|---|
+| R1 | A Windows checkout fails nine tests (CRLF, `.tsv`, `.zst`) | High | A day lost per contributor | `.gitattributes` + a `windows-latest` job (M1.1) | pin attributes, test the matrix |
+| R2 | A fuzz crash disappears with the runner | High | Lost repro | no `-artifact_prefix` (`ci.yml:117-124`) | write to `$RUNNER_TEMP`, upload artefacts |
+| R3 | Studio is reachable by any local process during a run | Med | Data exposure | no per-run token (`studio/server.py:425,546`) | token per run, checked per request |
+| R4 | Perf tables cannot be reproduced without a PMU | High | Unfalsifiable claims | `docs/exec/HW.md` W8 | publish cachegrind instruction counts as primary; wall-clock marked indicative |
+| R5 | Sanitizers green only locally | Med | Latent UB | presets exist, not all in CI | matrix job (M2.1) |
+| R6 | Sweep statistics believed without gates | Med | Wrong strategy conclusions | deflated Sharpe/SPA shipped | coverage + tables (M2.2, M5.3) |
+| R7 | vcpkg baseline drift breaks builds | Med | Build failure | baseline `001713e8…` pinned | bump in an isolated PR |
+| R8 | Demo totals are the only regression signal | Med | Silent behaviour change | 3 totals asserted | add per-component assertions |
+| R9 | No onboarding doc means every agent re-derives the build | High | Wasted effort | 4 files missing | Phase 6 |
+| R10 | D13/D15 get quietly violated by a helpful PR | Med | Architectural drift | `docs/exec/DECISIONS.md` ADR unchanged | the PR template asks which D-number it touches |
+
+---
+
+## 11. PR batching and rollback
+
+| Batch | Contents | Rollback |
+|---|---|---|
+| B1 | `.gitattributes` + Windows CI job | revert attributes; CRLF failures return |
+| B2 | fuzz `-artifact_prefix` + artefact upload | revert step |
+| B3 | studio token + tests + docs | revert; guard returns to host/origin only |
+| B4 | generated counts + doc regeneration | revert script; docs return to typed numbers |
+| B5 | sanitizer matrix | revert workflow |
+| B6 | vcpkg baseline bump | revert baseline |
+| B7 | perf harness change + regenerated tables | revert tables, keep harness |
+
+Rollback rules: `data/sample/**` is byte-exact and never normalised; a preset change
+ships with the CI job that exercises it; a format change bumps the major version
+(Phase 6) and cannot be reverted without a migration note.
+
+---
+
+## 12. Progress metrics
+
+| Metric | Now (measured) | W3 | W6 | How measured |
+|---|---|---|---|---|
+| `TEST()` declarations | 381 | + platform, token, coverage | + feature | `grep -rc "TEST(" src tests` |
+| `ctest` cases | 416 (last container run) | grows | grows | `ctest -N` |
+| CI presets exercised | debug, release, native, asan, ubsan, tsan, fuzz, pgo | + windows-latest | same | `ci.yml` |
+| Perf tables with a regenerating command | 0 | all | all | `docs/results/` |
+| Fuzz crashes captured | 0 | 100% | 100% | artefact upload |
+| Studio guards | host, origin, content-type, traversal | + token | + token | `studio/tests` |
+| Missing contributor docs | 4 | 2 | 0 | file existence |
+| Coverage | not measured | floor | rising | M2.2 tool |
+
+---
+
+## Appendix A — Definition of done
+
+1. Change and test in the same PR; the test fails without the change.
+2. Before/after numbers for any performance or research change, with the machine state.
+3. `scripts/verify.sh` run (once M2.3 lands); output pasted. Sanitizer presets for anything touching
+   memory or threads.
+4. Pinned demo totals and baselines unchanged — or the change, its reason and the new numbers appear
+   in `CHANGELOG.md` in the same PR.
+5. No new surface that D1/D11/D13/D15 forbid; no allocation on a hot path without a measurement.
+6. Any document the change invalidates is fixed in the same PR, including `docs/exec/INDEX.md`.
+7. A number that appears in a document must come from a command committed in the repository. This is
+   the rule the repository is actually built on; everything above is a special case of it.
+
+## Appendix B — Where the numbers come from
+
+| Number | Produced by | Gated by |
+|---|---|---|
+| instructions per tool run | `scripts/bench_gate.sh --write` (M0.1) | `--check`, ±3 % |
+| hot-path instruction counts | `scripts/perf_gate.sh` | ±3 % against the base worktree |
+| wall-clock, ns/message | `scripts/bench_max.sh` (peak, turbo on) and the gate's reference-box column (turbo off, five runs, median + IQR) | not gated; machine named |
+| demo totals | `scripts/demo/all.sh` | pinned, asserted |
+| parity | `scripts/check_parity.sh` | SAME on every run |
+| test count, lines, tools | `scripts/repo_facts.sh` (M1.3) | drift fails CI |
+| research tables | one command per result doc (M5.3) | replication, not gating |
+| shortfall, participation | `itch_backtest` / `lobiq exec` | synthetic-day values pinned in STATUS |
+
+
+## Appendix C — Evidence ledger
+
+| Claim | Command | Result | Status |
+|---|---|---|---|
+| C++23, CMake 3.28 | `sed -n '1,5p' CMakeLists.txt` | 3.28 / 23 | verified-here |
+| 381 `TEST()` declarations | `grep -rc "TEST(" src tests \| awk …` | 381 | verified-here |
+| 10 configure presets | parse `CMakePresets.json` | base…pgo-use | verified-here |
+| No `.gitattributes` | `ls .gitattributes` | absent | verified-here |
+| Fuzz has no `-artifact_prefix` | `sed -n '115,130p' .github/workflows/ci.yml` | confirmed | verified-here |
+| Studio host guard | `sed -n '424,428p' studio/server.py` | `_host_ok` | verified-here |
+| Studio origin guard | `sed -n '544,548p' studio/server.py` | cross-origin refused | verified-here |
+| Missing docs | `ls CONTRIBUTING.md docs/ONBOARDING.md docs/RUNBOOK.md scripts/verify.sh` | all absent | verified-here |
+| Scripts present | `ls scripts` | perf_gate, bench_max, bench_gate, check_parity, check_cli, fault campaigns, pgo | verified-here |
+| 416 `ctest` cases, 9 CRLF-sensitive tests, demo totals, 18.1M msg/s | prior container run 2026-11-23 | not re-run here (no toolchain in this shell) | needs-verify |
+| "No PMU under WSL/container" | `docs/exec/HW.md` W8 | doc claim | needs-verify |
+
+---
+
+## 13. Journal
+
+One line per subtask, oldest last. `needs-verify:` marks a claim measured somewhere this shell cannot
+reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disproved.
+
+- 2026-11-24 m0.1.1 [x] the gate table: 10 rows measured under cachegrind, ±3 % two-sided, digests
+  checked | proof: `scripts/bench_gate.sh /build/release --write` → 10 rows, 7m43s; `--check` → exit 0;
+  baseline +5 % → exit 1; digest zeroed → exit 1 | next: m0.1.2
+- 2026-11-24 m0.1.1 [defect] three bugs found by running a script that had never run: `thousands()`
+  looped forever on GNU sed 4.9 (`:a; s/\B([0-9]{3})/\1,/; ta` re-branches on a no-op match);
+  `machine()` matched `Model name` case-sensitively, so the doc said `unknown`; `measure()` used
+  `|| true`, so `pm_live` on a CRLF checkout failed with `malformed line` and its 3.7 M-instruction
+  crash was baselined as the 10th row. All three fixed in `scripts/bench_gate.sh`; the row is now
+  1.69 G instructions with `decision_hash 967f84fa6ea708b2`.
+- 2026-11-24 m0.1.1 [defect] `--check` only failed on *upward* drift (`p > limit`), so a 4.76 % drop
+  passed: the rule is ±3 %. Fixed in `bench_gate.sh` and `perf_gate.sh` (same one-liner, same claim);
+  the -4.76 % case now exits 1 with the digest unchanged.
+- 2026-11-24 m0.1.1 [deviation] the baseline was written from the container's copy of the tree with
+  `data/sample/**/*.tsv` normalised to LF, because this Windows checkout's `autocrlf=true` makes
+  `session.tsv` malformed and `pm_live --replay` exits 1 (R1/M1.1, reproduced here). CI is LF, so the
+  committed numbers are what CI will measure; a Windows checkout cannot yet run the gate.
+- 2026-11-24 m0.1.1 [needs-verify] `ns/event` in `gate.md` is measured *under cachegrind*, so it is a
+  cost ratio, not a latency. Subtask m0.1.2 (a reference-box column with turbo off) is still open.
+- 2026-11-24 m0.1.2 [x] the second column: `ns/event` is now a real wall clock, median of 3 runs,
+  stored only in `gate.md` so no check can read it, with the doc stating both guarantees | proof:
+  `--write` → doc quotes both, spread line `223.7-942.8 (+126%)`; `--check` → exit 0, 8m9s |
+  next: m0.1.3
+- 2026-11-24 m0.1.2 [defect] the exit-code guard added in m0.1.1 immediately paid for itself twice:
+  `ingest` refuses a non-empty output dir (exit 2), so the timed second pass would have published a
+  crash as a latency, and a row's fixed output path has to be cleared before every timed run, not
+  once per row (`prep()`). Also caught: a `printf` whose format string began with `-` (doc header)
+  aborted the write with `printf: - : invalid option`, now heredocs.
+- 2026-11-24 m0.1.2 [needs-verify] turbo is `unknown` here (WSL2 has no `intel_pstate`), so the
+  column's "turbo off" contract is stated but unmet by this machine; the doc prints what it found
+  rather than assuming. The counts in the same table are unaffected.
+- 2026-11-24 m0.1.3 [x] `perf_gate.sh` gated on the same 10 rows as the gate table, read from one
+  shared `scripts/gate_rows.tsv` | proof: identity run `perf_gate.sh build/release build/release` →
+  10 rows all +0.00 %, exit 0; stub head → `itch_bestex` −99.61 %, exit 1; `bench_gate.sh --check`
+  after the refactor → exit 0 | next: m0.1.4
+- 2026-11-24 m0.1.3 [defect] `perf_gate.sh`'s `ir()` passed no stdin, so the ingest row inherited the
+  row list as its input and exited 1 (`perf_gate: ... exited 1; refusing to compare a failed run`).
+  Fixed: the loop reads on fd 3 and every measured run gets `/dev/null` or `day.bin` as stdin.
+- 2026-11-24 m0.1.3 [deviation] the old 3-row matrix included `book_study`; the plan's 10 rows do not,
+  so `book_study` is no longer instruction-gated by either script. Its cost is covered by the
+  `book_replay` rows, which replay the same book over the same messages.
+- 2026-11-24 m0.1.4 [x] perf-gate job now builds the 10 tools in both trees and runs both gates |
+  proof: YAML parses (`js-yaml`, 5 jobs, timeout 60); 10-target build 1m31s, perf_gate 12m56s,
+  bench_gate --check 8m10s → ~24 min of the 60-minute budget | next: m0.1.5
+- 2026-11-24 m0.1.4 [needs-verify] the workflow has not been exercised on a GitHub runner here; the
+  two scripts it calls were run locally with the same arguments, not the job.
+- 2026-11-24 m0.1.5 [x] `lobiq gate [--check]` and the README *Tests* paragraph | proof:
+  `lobiq gate --check` → exit 0, 5m54s; stub bin dir → exit 2 forwarded; `lobiq help` lists it |
+  next: M0.2 (m0.2.1, `src/backtest/budget.hpp`)
+- 2026-11-24 m0.1.5 [measurement] M0.1 is closed: the same 10 rows measured five times across this
+  session moved at most 0.22 % (pm_live:replay), 0.0004 % for every other row, against a ±3 % gate —
+  a threshold about 14× the observed spread. The instruction column is a usable gate; the ns/event
+  column moved 126 % over three runs of one row, which is why it is published and not gated.
+- 2026-11-24 m0.2.1 [x] `src/backtest/budget.hpp` + `tests/budget_test.cpp` (14 cases): a ladder or a
+  shortfall curve becomes a decision, and "no answer" is NaN, not a knot | proof:
+  `lobiq_tests --gtest_filter="Budget.*"` → 14 pass; three mutations killed by 2-4 tests each;
+  `ctest` 430 cases, 423 pass, the 7 failures are `bash\r` | next: m0.2.2
+- 2026-11-24 m0.2.1 [measurement] `ctest` in the container: 430 cases, 423 pass, 1 skipped
+  (`PerfCounters.*`, no PMU), 7 fail with `/usr/bin/env: 'bash\r'`. After `sed -i 's/\r$//'` on
+  `tests/*.sh` and `data/sample/**/*.tsv` those same 7 pass 7/7 — M1.1 reproduced, and it is the only
+  reason `ctest` is red on a Windows checkout.
+- 2026-11-24 m0.2.2 [x] `itch_latency --budget --target-bp BP [--fees MICRO] [--sizes ...]`: the ladder
+  read as a decision, machine rows first, human block on stderr, ladder table unchanged | proof:
+  `--target-bp -43 --sizes 1000,5000,20000` → `budget exec largest_size_under_target QRSIM 12245`
+  (interpolated between two measured sizes), `largest_latency_us_under_target nan` (already over at
+  0 us), `--budget` alone → exit 2 | next: m0.2.3
+- 2026-11-24 m0.2.2 [defect] `app::known_options` rejected a negative value, so `--target-bp -43` (a
+  profit requirement) was "unknown option -43". Fixed in `apps/args.hpp`: a token whose second
+  character is a digit or a dot-and-digit is a value. `check_cli.sh` still refuses every bad argument
+  in all 31 apps (exit 0).
+- 2026-11-24 m0.2.2 [needs-verify] on the synthetic day both curves are flat in latency
+  (`is_bps` −42.116 at 0/50/200/500 us; maker PnL 51.00 USD at 0/50/500 us), because `gen_day`
+  prints ~16 events/s — so `breakeven_us` and `largest_latency_us_under_target` only exercised their
+  NaN and top-rung paths. A latency crossing needs a real day (M1.5). The size axis does cross and
+  interpolates (`12245` shares), which is what this proof rests on.
+- 2026-11-24 m0.2.2 [measurement] `--fees` is the venue's `taker_fee` in micro-dollars per share and
+  the human block converts it to bp of the arrival mid: 20000 micro/share reads as 9.9975 bp on
+  QRSIM (mid ≈ $20.005).
+- 2026-11-24 m0.2.3 [x] docs: METHODS "From a ladder to a budget" (the two interpolations, the four
+  NaN cases), STRATEGIES cross-reference, README one-liner | proof: the documented command was run
+  as written — `lobiq synthetic && lobiq latency 2025-01-07 QRSIM twap qty=5000 --points
+  0,5,50,200,500 --budget --target-bp -43 --fees 5 --sizes 1000,5000,20000` → the seven budget rows
+  in the doc, including `largest_size_under_target QRSIM 12245` and `breakeven_us nan` | next: M0.3
+- 2026-11-24 m0.3.1 [x] `scripts/daily.sh`: one dated day, end to end — resolve the newest published
+  day, fetch it, replay it, and run the bundle (replay + invariants, bestex, surveil, mlofi on the top
+  25, three books, one exec shortfall, gate row off by default), writing a dated directory |
+  proof: `--no-fetch` → `no store for 2026-06-12` (the day the server really has) in 105 s; a local
+  store → six steps, `summary.csv` 6×3 fields after quoting, every step file written; `--only
+  replay,books` → two steps and an honest note; `--nope` → exit 2 | next: m0.3.2
+- 2026-11-24 m0.3.1 [defect] first run on a store: the top-symbol list came out as `1,0` because
+  `book_replay`'s columns are locate, symbol, msgs and the code read `$1`; `mlofi` and `books` then
+  failed on "symbol 1 not in store". Fixed to `$2`, skipping the unnamed locate row. Also quoted the
+  `summary.csv` message field (unquoted commas made a 5-field pseudo-CSV), and made steps 4-6 say
+  "skipped, --only left out replay" instead of silently doing nothing.
+- 2026-11-24 m0.3.2 [x] `itch_today` + `lobiq today`: a dated page from a day's own files —
+  cards, the bundle's timed rows, the busiest symbols with their invariant failures, and "what one day
+  of one venue cannot show"; `lobiq today` runs daily.sh and then renders it | proof: `lobiq today
+  <store>` → `reports/today-2025-01-07/{index.html,summary.csv,log.txt,day.tsv}`; machine block and
+  page agree (`messages 375565`, `rate_mps 0.4`, `check_fail 0`, `shortfall 69.25 bp`); `check_cli.sh`
+  exit 0 with `itch_today` in the list; 416 tests pass, 1 skipped | next: m0.3.3
+- 2026-11-24 m0.3.2 [defect] three, all found by running it: the quote-aware splitter was reused for
+  line splitting, and since it drops quote characters the CSV row was then re-split unquoted and every
+  message was truncated at its first comma (fixed with `getline`); `replay.tsv` is space-aligned, not
+  tab-separated, so the symbol table was empty and the top-25 list came out as `1,0` (fixed with a
+  whitespace splitter); and the page recomputed a "rate" from a process wall time (2.93 M/s) instead of
+  the tool's own 0.4 M/s, so daily.sh now writes `day.tsv` and the renderer only formats.
+- 2026-11-24 m0.3.2 [decision] a synthetic store marks its own page. `lobiq synthetic` now drops
+  `.synthetic` in the store and daily.sh also recognises the one-symbol QRSIM case, because the page is
+  the artifact and a `gen_day` number shown as a market number would be a lie.
+- 2026-11-24 m0.3.3 [x] `.github/workflows/daily.yml`: `workflow_dispatch` (with `day` and `no_fetch`
+  inputs), `~/data` cached between runs, the release build of the eight tools the bundle needs, one
+  `lobiq today`, then an assertion step and an artifact; `schedule:` written but commented | proof:
+  js-yaml parses it (1 job, 11 steps), all seven `run:` blocks pass `bash -n`, and the workflow's own
+  assertion (`cat day.tsv`, grep for the page's closing section) passes on a page built here | next:
+  m0.3.4
+- 2026-11-24 m0.3.4 [x] `lobiq findings`: the ledger — `docs/results/findings.tsv` with claim, data,
+  result, where, commit and a re-runnable command per row; `--print`, `--write` (renders
+  `docs/results/findings.md`) and `--check`, wired into the CI release step | proof: `--check` with a
+  store → 7 ok, exit 0; without a store → builds `gen_day 7 390 | ingest` itself, 7 ok in 10.5 s;
+  a seed-8 store → 3 failed, exit 1; `--nope` → exit 2 | next: M0.4
+- 2026-11-24 m0.3.4 [defect] the `budget-nan` row asserted `breakeven_us`, which is also a column
+  header in the ladder table, so it passed against a store where the claim was not true. It now
+  filters the machine row (`$3=="breakeven_us"`) and asserts the value `nan`.
+- 2026-11-24 m0.4.1 [x] README: a three-layer block above the feature list (core → models → apps),
+  saying which layer is the point and that nothing is deleted | proof: the block sits between the
+  one-line intro and the six bullets, links METHODS, and names the negative result the models layer
+  ends in (`grep -n "which layer is the point" README.md` → one hit; the six bullets unchanged) |
+  next: m0.4.2
+- 2026-11-24 m0.4.2 [x] `docs/FIRMS.md`: the stack table became a comparison with four statements per
+  stage — what the firms describe, what this implements, the measured number with its source, and what
+  it does not do | proof: nine rows, seven pipe-fields each (`awk -F'|'` NF=7); every number traced to
+  `docs/exec/PERF.md` R1/R2/R10/R11/R13/R15/R17 or to a file named in the row; rows with no number say
+  "unmeasured" (features runtime, RL, realism scorecard) | next: m0.4.3
+- 2026-11-24 m0.4.2 [defect] README said "348 tests" in two places. Measured in the release tree:
+  `ctest -N` → 431 entries, the test binary → 417 GoogleTest cases (416 run, 1 skipped). Both places
+  now say what was measured, and the stale "344 under the sanitizers" number is replaced by what the
+  sanitizer presets actually do (they drop the counter-dependent tests).
+- 2026-11-24 m0.4.3 [x] README: "A result that is not good" promoted to the front (after Highlights,
+  in the Contents list) — the walk-forward maker loses on every symbol of every day, the spread it
+  earns is smaller than the inventory it carries, and the "loses less with latency" slope is the
+  inventory path rather than an edge | proof: every number in the section was re-read from
+  `docs/results/maker-walkforward.md` (-117,207 joiner, -40,069 filtered, 9 of 10 symbols, 38 of 40
+  symbol-days, +14,462 spread / -23,497 inventory on train, sweep -117,207 / -108,237 / -118,049 at
+  0/5/500 us); the generation command `scripts/maker_walkforward.sh` exists | next: Phase 1 (m1.1)
+- 2026-11-24 m1.1.1 [x] `.gitattributes`: `* text=auto eol=lf`, declared binaries (`*.zst *.bin *.pcap
+  *.png *.gz *.pdf`), `*.tsv -text` for byte-exact data | proof: `git ls-files --eol | grep -v i/lf`
+  → exactly the 6 declared binaries (2 `.zst`, 4 `.png`), nothing else; `git check-attr text eol
+  binary` on a script, a TSV, a PNG and a `.zst` matches the declarations | next: m1.1.2
+- 2026-11-24 m1.1.1 [defect] the three shell scripts added in Phase 0 (and `bench_gate.sh` from
+  before it) were committed mode 644 — a fresh clone answered "Permission denied". Fixed in the index
+  with `git update-index --chmod=+x`; `git ls-files -s scripts/` now lists only `demo/index.html` and
+  `gate_rows.tsv` without the executable bit.
+- 2026-11-24 m1.1.1 [x] fresh-clone proof, both operating systems: container clone of the working
+  tree → `git ls-files --eol | grep -v i/lf` lists only the 6 declared binaries, `tr -dc '\r'` finds 0
+  CR bytes in `scripts/daily.sh`, `scripts/lobiq`, `scripts/findings.sh` and `docs/results/gate.tsv`,
+  and `check_cli.sh` + `findings.sh --check` run green from the clone. Windows clone into
+  `C:/tmp/lobiq-win` with `core.autocrlf=true` → `git ls-files --eol` reports `i/lf w/lf` for all 333
+  text files, 0 CR bytes in the same four files: the reported defect (Windows checkout of a Windows
+  repository into a broken suite) is the one this fixes.
+- 2026-11-24 m1.1.2 [x] `cmake/check_line_endings.cmake` + `Repo.LineEndings` (registered in
+  `tests/CMakeLists.txt`) names every file whose checkout has carriage returns and prints the one
+  command that fixes it; `CONTRIBUTING.md` gains the "Line endings" section the message points at |
+  proof: dirty tree (one CR inserted in `scripts/lobiq`) → `CRLF checkout: 1 file(s) …`, `scripts/lobiq`
+  listed, exit 1; clean tree → `-- line endings: 0 offenders`, 0.34 s; whole suite `ctest -j8` → 432
+  tests, 100% passed, `Repo.LineEndings` 1.3 s | next: m1.1.3
+- 2026-11-24 m1.1.2 [defect] first attempt read the file as text and searched for `"\r"`: CMake does
+  not expand `\r` inside a quoted argument, so it matched nothing. Second attempt used
+  `hex MATCHES "^(..)*0d"` and segfaulted the regex engine on a 200 KB file. The shipped version reads
+  hex and walks the `0d` candidates checking byte parity — exact, and 0.34 s for the whole tree.
+- 2026-11-24 m1.1.2 [measurement] the owner's Windows working tree had **309 files with CRLF and 2
+  with mixed endings** (its own `apps/CMakeLists.txt` and `tests/CMakeLists.txt`, after edits appended
+  LF lines to CRLF files), while the index was all LF. `git rm --cached -r . && git reset --hard`
+  rewrote it: `git ls-files --eol` now reports 333 `w/lf` and 6 declared binaries, 0 CR bytes.
+- 2026-11-24 m1.1.3 [x] every reader that keeps the last field of a line drops a trailing CR:
+  `src/core/text.hpp` (`strip_cr`, `without_cr`), used by `pm::Session::load` (a recording made on
+  Windows could not be replayed at all — the strict parser rejected line 1), `markets.tsv` in
+  `pm_mm`/`pm_stats`, the option chain in `options surface`, and `read_pnl` in `itch_regime`; the
+  shell side strips in `findings.sh` (`--print` row and `--check` command) and `bench_gate.sh`
+  (`gate_rows.tsv` command, `gate.tsv` baseline fields) | proof: `tests/text_test.cpp` 4/4, and with
+  `strip_cr` removed from `session.hpp` the two CRLF fixtures fail with the real message
+  `session-crlf.tsv:1: malformed line`; CRLF copy of `docs/results/findings.tsv` → `--print`
+  byte-identical, `--check` 7 ok 0 failed, and without the strip 3 ok 4 failed; `awk '{sub(/\r$/,"")}'`
+  on a CRLF gate.tsv row prints `abc`, without it `abc^M`; suite `ctest -j8` → 436 tests, 100% | next: m1.1.4
+- 2026-11-24 m1.1.3 [decision] one helper in `core/text.hpp` rather than a strip inside each parser:
+  the readers are in `src/pm`, `apps/` and `src/data`, and five copies of the same two lines would be
+  five places for the rule to drift. `read_symbols` needs nothing — it extracts with `>>`, and `\r`
+  is whitespace to the default locale.
+- 2026-11-24 m1.1.4 [x] `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor`: decompresses
+  `tests/data/flow-7-4-20k.itch.zst`, walks every BinaryFILE frame, asserts the walk ends exactly on
+  the last byte and that there are 20,685 messages; `apps/gen_fixture` now prints the message count it
+  wrote, so the number in the test has a command behind it | proof:
+  `gen_fixture 7 4 20000 /tmp/fx.zst` → `20685 messages, 671391 raw bytes, 217036 compressed`, output
+  byte-identical to the committed fixture (`cmp`); truncate the bundle by 1036 bytes → the test fails
+  with `the bundled .zst decompressed to nothing`; restore → 4/4 `Fixture.*` pass; suite 437 tests,
+  100% | next: m1.1.5
+- 2026-11-24 m1.1.4 [defect] `fixture()` sized the output vector from the frame's declared content size
+  and returned it whether or not `ZSTD_decompress` succeeded, so a truncated bundle looked like a
+  valid stream: the frame walk reported 28,207 messages from half-filled memory instead of an error.
+  It now returns nothing on a decompress error and prints why.
+- 2026-11-24 m1.1.5 [x] `windows-latest` job in `ci.yml`: MSVC through `ilammy/msvc-dev-cmd`, the
+  preset's Ninja, vcpkg pinned to `vcpkg.json`'s baseline (the runner's variable becomes a workflow env
+  in its own step, because the presets read `VCPKG_ROOT` from the environment), then `ctest`,
+  `check_cli.sh` and `findings.sh --check`; `check_cli.sh` learns the `.exe` suffix and survives a Git
+  Bash without `timeout`; the seven shell-script smoke tests are no longer registered on Windows and
+  the configure step says why | proof: js-yaml parses the file (6 jobs, `windows` 9 steps),
+  `bash -n` passes on all six `run:` blocks, `sed` extracts the baseline
+  `001713e802f5cf619a64461b918161be6a0634f0`, `check_cli.sh` still exits 0 in the container and `ctest -N`
+  still says 437 | needs-verify: the first run on a GitHub runner (no runner is reachable from here) | next: M1.2
+- 2026-11-24 m1.1.5 [decision] the job builds the release preset only and runs no sanitizers: ASan,
+  UBSan and TSan on MSVC are a different project, and the plan asks for evidence that a Windows
+  checkout works, not a second sanitizer matrix.
+- 2026-11-24 m1.2.1 [x] a capability token on every mutation: `TOKEN = secrets.token_urlsafe(32)` per
+  process, delivered only in the page the server renders (`<meta name="lobiq-token">`, injected by
+  `Handler._page`), required as `X-Lobiq-Token` on every POST and compared with
+  `hmac.compare_digest`, else 401 `missing or stale capability token: reload the studio page`;
+  `studio/static/app.js` reads the meta and sends it; `docs/STUDIO.md` "Safety" says what it closes |
+  proof: `python3 studio/test_studio.py` → 34 tests OK (5 skipped, they need built tools);
+  `Security.test_a_page_that_is_not_the_studios_own_cannot_mutate` → 401 for empty and wrong tokens
+  (including `/api/kill`), and with the check removed the suite fails 1; `Security.test_the_token_is_in_the_page_and_nowhere_else`
+  → the token is in `/` and `/api/token` is 404; `ctest -R Studio` → 4/4 pass | next: m1.2.2
+- 2026-11-24 m1.2.2 [x] every tool argument is now either a name from `studio/catalog.json` or a strict
+  pattern, and the two file names the studio builds into paths (an `alpha:<file>` model, a chain in
+  `LOBIQ_DATA/options`) go through `inside(base, name)`, which refuses `..` components, absolute paths
+  and anything whose `realpath` lands outside the base (a symlink); bare strategy and quoter names are
+  compared against the catalog (`enum`), and the suffix pattern no longer accepts a leading dot |
+  proof: `python3 studio/test_studio.py` → 39 tests OK (5 skipped); new refusals: chain
+  `../../etc/passwd.csv`, `/etc/passwd.csv`, `..\..\passwd.csv` → 400; a symlink
+  `DATA/options/escape.csv → /tmp/outside.csv` → 400 `resolves outside options`; `alpha:..`,
+  `alpha:/etc/passwd` → 400; strategy `nonsense` → 400 `unknown strategy`; every catalog name still
+  matches its pattern and `ctest -R Studio` → 4/4 | next: m1.2.3
+- 2026-11-24 m1.2.3 [x] runs are stopped as groups and capped: tools start in their own process group
+  (`start_new_session`, `CREATE_NEW_PROCESS_GROUP` on Windows) and `kill_group` sends SIGTERM to the
+  group then SIGKILL after 5 s; the group is stopped when the streaming reader disconnects, on cancel,
+  and at shutdown (`stop_all`, SIGTERM/SIGINT handlers); `MAX_RUNNING = 4` answers the fifth run with
+  429 + `Retry-After: 30` and the reason, `MAX_RUNTIME_S = 3600` stops a run that outlives the hour and
+  writes `stopped: ran longer than 3600 s` into its own log; every stop is recorded in
+  `view()["stopped"]` | proof: `python3 studio/test_studio.py` → 44 tests OK with stubs (5 skipped) and
+  44 OK against `/build/srcrelease/apps`; new `Lifecycle` class (5 cases) starts a `lobiq demo` whose
+  first tool never returns, so a job that is "not running" was stopped: disconnect → `the reader
+  disconnected`, cancel → `cancelled`, limit 1 → 429 `limit is 1`, clock 1 s → `ran longer than 1 s`,
+  `stop_all` → `studio stopped`; with `kill_group` replaced by `proc.terminate()` (the shell alone) all
+  five fail; `ctest -R Studio` → 4/4 | next: M1.3
+- 2026-11-24 m1.2.3 [decision] the group, not the shell: `scripts/lobiq` `exec`s its tool for most
+  commands, so killing bash alone would usually work — but `lobiq demo` and `lobiq today` run shell
+  scripts that spawn tools, and there killing the shell leaves the tools holding the pipe. The tests
+  use `demo` for exactly that reason: a mutation that kills only bash fails them for 82 s.
+- 2026-11-24 m1.3.1 [x] `scripts/repo_facts.sh` counts what the repository advertises and nothing is
+  typed: test cases from `ctest -N`, tools and fuzzers from `add_executable`, presets from
+  `CMakePresets.json`, source lines from `git ls-files` over first-party files, dependencies and the
+  vcpkg baseline from `vcpkg.json`, demo totals from `out/backtest/*/summary.csv` (JSON only);
+  `--write` rewrites a marked block in `README.md` and `STATUS.md`, `--check` diffs it and exits 1 |
+  proof: `--check` → `ok README.md`, `ok STATUS.md`, `facts: every advertised number matches the tree`
+  (both for `build/release` and for `/build/srcrelease`, an out-of-tree build); change one number to
+  999 → `the block in README.md is stale`, a three-line diff naming 437, exit 1; `--write` restores
+  it; `ctest -N` 437 = the block's number; `--json` prints the same facts as one object | next: m1.3.2
+- 2026-11-24 m1.3.1 [defect] the first block carried the build tree's path and the commit hash, so
+  `--check` failed on every new commit and on any machine whose build lives elsewhere. Both are gone
+  from the block: the tree a fact was counted on is not a fact about the repository.
+- 2026-11-24 m1.3.1 [measurement] the two typed counts in README were already wrong: the quickstart
+  said 432 tests where `ctest -N` says 437, and a feature bullet said "417 unit-test cases, five
+  fuzzers". Both now point at the generated block. STATUS's dated verification lines keep their own
+  numbers: they record what a given run measured on a given day.
+- 2026-11-24 m1.3.2 [x] the blocks are enforced where the suite runs: `Repo.Facts` in
+  `tests/CMakeLists.txt` runs `repo_facts.sh --build ${CMAKE_BINARY_DIR} --check`, and `--check` now
+  treats a missing block as drift instead of skipping it; CI runs the same command on the release
+  preset | proof: `ctest -R "Repo\."` → 2/2 (0.44 s); adding that very test moved the count 437 → 438
+  and the check failed with a three-line diff before `--write` fixed it; deleting STATUS's
+  `facts:begin` marker → `STATUS.md has no facts block`, exit 1; whole suite 438 tests, 100% | next: M1.4
+- 2026-11-24 m1.4.1 [x] a crash in CI leaves something behind: each fuzzer runs with
+  `-artifact_prefix="$RUNNER_TEMP/artifacts/<fuzzer>-"` and a `failure()`-only `upload-artifact` step
+  keeps them for 90 days; the step also seeds its work directories from `fuzz/corpus/<fuzzer>/` |
+  proof: forced crash (`__builtin_trap()` on a five-byte input, temporary) → libFuzzer wrote
+  `/tmp/art/crash-b5e4517c787baf3e13bd634f7a7aaaac8ed5a6f3` and the tree was restored after;
+  js-yaml reads the fuzz job as 7 steps with the upload last; all 5 `run:` blocks pass `bash -n` |
+  next: m1.4.2
+- 2026-11-24 m1.4.2 [x] a crash found once stays found: `fuzz/corpus/<fuzzer>/` holds the bytes,
+  `fuzz/CMakeLists.txt` registers `Fuzz.<fuzzer>.Corpus` (`-runs=0`, so one pass over the corpus and a
+  non-zero exit on a crash) whenever the directory has inputs, and each directory carries a README
+  saying what belongs in it | proof: with a crashing input committed and the same temporary trap in
+  place, `ctest -R Fuzz.tape` → `***Failed 4.29 sec` with `libFuzzer: deadly signal`; after removing it
+  the test is not registered at all (`ctest -N` 13, no `Fuzz.*` entry) | next: m1.4.3
+- 2026-11-24 m1.4.3 [x] `.github/workflows/fuzz-weekly.yml`: Mondays 04:17 UTC plus
+  `workflow_dispatch` with a `seconds` input (default 600), corpus cached under `~/fuzz-corpus` with
+  `restore-keys: fuzz-corpus-` so each week starts where the last stopped, per-fuzzer totals appended to
+  the run summary, artifacts on failure, and a final `ctest -R Fuzz` replay of the same corpus |
+  proof: js-yaml parses it (job `fuzz`, `on: schedule,workflow_dispatch`, 9 steps), all 5 `run:` blocks
+  pass `bash -n`, and the local 60 s run of all five fuzzers in the dev container exited 0 with zero
+  artifact files (itch 7,635,108 execs, tape 106,232, oms 180,979, ws 254,269, book_load 39,026;
+  recorded in `docs/exec/SECURITY.md`). The first scheduled run is needs-verify: no runner reachable.
+- 2026-11-24 m1.6.1 [x] the studio says which shell is missing instead of dying inside `subprocess`:
+  `bash_problem()` runs `bash -c 'exit 0'`, `main()` refuses to start and names Git Bash on Windows,
+  and `POST /api/jobs` answers 503 with the same sentence | proof: `python3 studio/test_studio.py` 47
+  tests OK (5 skipped); with `server.BASH` pointed at `/nonexistent/bash-for-this-test` the page's run
+  request gets 503 naming that path; mutation making `broken = None` → `MissingBash` 1 error |
+  next: m1.6.2
+- 2026-11-24 m1.6.2 [x] the itch RTL model is in the local suite, not only in CI: the top-level tree
+  adds `fpga/` when it finds verilator and otherwise registers `itch_rtl` disabled, so the case count
+  is the same everywhere | proof: with verilator 5.020 installed, `ctest -N` 439 and `itch_rtl` passes
+  in 1.07 s next to the C++ tests; with `-DLOBIQ_FPGA=OFF`, `ctest -N` is also 439 and lists
+  `itch_rtl (Disabled)`; `fpga/CMakeLists.txt` drops `-Werror` for the verilated sources only, because
+  5.020's `verilated_funcs.h` trips unused-parameter | next: m1.6.3
+- 2026-11-24 m1.6.3 [x] `bench/endian_bench.cpp` and `bench/fork_bench.cpp` are documented rather than
+  deleted: `docs/METHODS.md` "Two microbenchmarks with a question behind them" gives each number, its
+  command and the decision it informs | proof: `lobiq_bench --benchmark_filter=BM_LoadBe32` 0.56 ns,
+  `BM_Fork/10000` 120 µs (6.7 GiB/s, 869 kB state), `BM_ForkMulti/10000` 24.6 ms,
+  `BM_ProcessFork` 8.5 ms wall / 4.6 ms CPU and 7.9 ms when the child writes to all 50 books |
+  next: M1.5

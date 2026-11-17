@@ -1,0 +1,67 @@
+# Contributing
+
+The short version: build in the container, run `ctest`, and let the repository's own checks tell you
+what is wrong before a reviewer does.
+
+## Build and test
+
+```bash
+docker build -t lobiq-dev .            # once; the same toolchain CI uses
+docker run --rm -it -v "$PWD:/work" lobiq-dev bash
+# inside: cmake --preset release && cmake --build build/release && ctest --test-dir build/release
+```
+
+On a Linux host with the vcpkg dependencies, `cmake --preset native && cmake --build build/native`
+works without the container. The presets are in `CMakePresets.json`; CI builds `debug`, `release`,
+`asan`, `ubsan` and `tsan`.
+
+## Line endings
+
+Every text file is stored **and checked out** with LF (`.gitattributes`, `* text=auto eol=lf`). If a
+checkout has carriage returns, the suite fails with nine copies of
+
+```
+/usr/bin/env: 'bash\r': No such file or directory
+```
+
+and none of them names the file. `Repo.LineEndings` (`cmake/check_line_endings.cmake`) exists to name
+it: it lists every offending file and stops. The fix is one command, from the repository root:
+
+```bash
+git config core.autocrlf false
+git rm --cached -r --quiet . && git reset --hard
+```
+
+That rewrites the working tree from the index, so commit or stash your work first. Set your editor to
+write LF for this repository; a `.tsv` is data and is compared byte for byte (`*.tsv -text`).
+
+Windows contributors: `core.autocrlf=false` is the setting this repository expects, and it is what
+makes a Windows clone run the same suite as CI. The `windows` CI job builds with MSVC and runs the C++
+suite, `scripts/check_cli.sh` and `scripts/findings.sh --check`; seven shell-script smoke tests are not
+registered there because the scripts call the tools without the `.exe` suffix (`tests/CMakeLists.txt`
+says so at configure time).
+
+## Before you push
+
+```bash
+ctest --test-dir build/release --output-on-failure   # the suite
+scripts/check_cli.sh build/release/apps              # every app refuses bad arguments
+scripts/findings.sh --check                          # the ledger still reproduces
+scripts/bench_gate.sh build/release --check           # no tool's instructions moved ±3%
+```
+
+If a change moves a number that `docs/results/findings.md` asserts, update the ledger
+(`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,
+not a stale row.
+
+## Rules that are enforced, not requested
+
+- **No order entry.** `scripts/security_gates.sh` fails on order-entry code, on secrets and on shell
+  outs from the hot path. This is a research and paper-trading repository.
+- **No hand-typed counts.** Numbers in the README and in `docs/results/` come from a command.
+- **One subtask, one commit, one command that proves it.** The commit message ends with the proof.
+
+## Where things are
+
+`plan.md` is the plan and the journal; `STATUS.md` is the current state; `docs/METHODS.md` has every
+model and estimator with its source; `docs/exec/` has the design decisions.

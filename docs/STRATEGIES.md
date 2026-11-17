@@ -163,6 +163,54 @@ lobiq alpha 2025-12-08,2025-12-09 2025-12-10 AAPL --model alpha
 lobiq backtest 2025-12-11 AAPL alpha:alpha/AAPL.alpha shade=1 taking=0
 ```
 
+### Optimal execution
+
+A market maker decides where to quote; a parent order decides _how to work a fixed size_. Three
+schedules do that here, sharing the same parent-order plumbing (IOC children that cross the touch,
+one child per slot, `qty` shares net). The math is in docs/METHODS.md "Optimal execution"; the keys
+are the interface:
+
+| strategy | keys | what it does |
+|---|---|---|
+| `twap` | `qty side lot slice_s slip_ticks start_s end_s` | a straight line over the window |
+| `pov` | the same, plus `pov` | `pov` of the market's own printed volume since the window opened |
+| `almgren_chriss` | the same, plus `sigma eta gamma lambda tau_s` | front-loaded by risk aversion; `lambda=0` is TWAP exactly |
+
+```
+# in bp against the arrival mid, with the window's VWAP for scale
+lobiq exec 2025-12-10 INTC qty=50000
+lobiq exec 2025-12-10 INTC qty=50000 algo=pov pov=0.05
+lobiq exec 2025-12-10 INTC qty=50000 algo=almgren_chriss lambda=0.01 sigma=0.95 eta=2.5e-6 gamma=2.5e-7
+lobiq latency 2025-12-10 INTC twap qty=50000 --points 0,5,50,500
+# the same ladder read as a decision: is colocation worth it, what size keeps shortfall under 2 bp
+lobiq latency 2025-12-10 INTC twap qty=50000 --budget --target-bp 2 --fees 5 --sizes 5000,20000,100000
+```
+
+`--budget` prints machine rows first (`budget`, `what`, `key`, `symbol`, `value`) and a human block
+on stderr, and answers with `NaN` where the measurement cannot: the latency at which the run stops
+breaking even, the largest latency and the largest order whose shortfall stays under `--target-bp`.
+`--fees` is micro-dollars per share (the venue's `taker_fee`). The arithmetic and the reason `NaN`
+is the honest answer are in docs/METHODS.md "From a ladder to a budget"; the two interpolations are
+`backtest::crossing` and `backtest::largest_under` in `src/backtest/budget.hpp`.
+
+`side=-1` sells (the default) and `side=1` buys. Two risk keys matter and they are not decoration: a
+parent is a position, so `max_position` must be at least `qty` (`lobiq exec` sets it for you), and if
+the run loses more than `kill_loss` (micro-dollars, $5,000 by default) the risk layer stops it part
+way. When that happens the summary says so, and the shortfall describes a stopped schedule instead of
+pretending the parent finished:
+
+```
+rejects_by      killed:1 position:0 size:0 collar:0 throttle:0
+risk            killed (loss limit): the parent was stopped, not completed
+end_inventory   -15595
+```
+
+On the synthetic day, 20,000 shares of QRSIM with a wide `kill_loss`, all three complete and the
+ladder is worth running next to them: TWAP takes 588 children at 1.08% of the printed volume, POV and
+Almgren-Chriss 400 and 401 at the same participation. Their IS sign is the synthetic day's drift, not
+a claim about the market: `gen_day` has no informed flow, so a schedule's cost there is a property of
+the schedule.
+
 ### Reinforcement learning
 
 `rl/lobiq_env.py` wraps the backtester as a Gymnasium-style environment (`reset()`, `step(action)`),

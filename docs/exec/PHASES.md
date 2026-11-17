@@ -85,7 +85,7 @@ Step template: do -> check. "Ask" = stop and ask the owner before continuing.
 
 - [x] E7.1 CI: alloc test, exec bench smoke, oms_fuzz 60 s. ci.yml also runs on exec-layer pushes, fuzzes itch, tape and oms 60 s each (clean locally), and runs scripts/check_cli.sh.
 - [x] E7.2 Security gates SEC-G1..G5. scripts/security_gates.sh (job gates); G1 and G5 patterns refined (SECURITY.md), each still catches a planted hit.
-- [x] E7.3 README/ROADMAP: measured numbers only; INDEX status -> done.
+- [x] E7.3 README/plan.md: measured numbers only; INDEX status -> done.
 - G7: CI green, gates clean. MET 2026-10-10 (run 38064608707: 10 builds, fuzz, gates).
 
 ## Audit after G7 (2026-10-10)
