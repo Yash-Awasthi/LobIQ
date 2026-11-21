@@ -1,0 +1,47 @@
+name: tidy-weekly
+
+# clang-tidy over the whole tree, once a week, against a per-file budget.
+#
+# Per pull request, ci.yml runs the same script with --changed, which checks only the units that compile
+# something the PR touched: on this tree that is usually one to five units and a minute, against 34 units
+# and about four minutes for everything. The full run is weekly because it answers a different question —
+# whether the budget as a whole is drifting — and because finding a real bug in a header nobody touched
+# this week is not a reason to block somebody else's PR.
+#
+# The pile at the first measurement was 384 findings in 54 files (164 bugprone-narrowing-conversions,
+# 43 performance-enum-size, 41 bugprone-assignment-in-if-condition), so the script enforces a budget
+# rather than a fix, the same way scripts/warnings.sh does. Two findings in src/data/store.cpp were
+# fixed when the baseline was first written; the baseline went down with them.
+
+on:
+  schedule:
+    - cron: '17 6 * * 5'  # Fridays, 06:17 UTC, the day after the mutation run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidy-weekly
+  cancel-in-progress: false
+
+jobs:
+  tidy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-tidy-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-tidy-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y clang-tidy
+      - run: cmake --preset release && cmake --build build/release --target lobiq_data
+      - run: scripts/tidy.sh --all --check --jobs 4 | tee -a "$GITHUB_STEP_SUMMARY"

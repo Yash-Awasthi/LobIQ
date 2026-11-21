@@ -13,6 +13,7 @@
 #include <string_view>
 
 #include "core/pool.hpp"
+#include "core/error.hpp"
 
 namespace lobiq {
 
@@ -140,7 +141,7 @@ class SpscBytes {
     static constexpr std::uint32_t kWrap = ~0u;
     static std::size_t round8(std::size_t n) { return (n + 7) & ~std::size_t{7}; }
     static std::size_t checked(std::size_t c) {
-        if (c < 64 || (c & (c - 1))) throw std::invalid_argument("SpscBytes: capacity must be a power of two >= 64");
+        if (c < 64 || (c & (c - 1))) throw lobiq::Error(lobiq::Layer::Core, "SpscBytes: capacity must be a power of two >= 64");
         return c;
     }
 

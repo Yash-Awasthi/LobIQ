@@ -11,6 +11,7 @@
 #include "backtest/intensity.hpp"
 #include "core/philox.hpp"
 #include "strategy/garch.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::backtest {
 
@@ -198,7 +199,7 @@ struct DpPolicy {
         char magic[8];
         f.read(magic, 8);
         if (!f || std::string(magic, 8) != "LOBIQDP1")
-            throw std::runtime_error("not a policy table: " + path);
+            throw lobiq::Error(lobiq::Layer::Backtest, "not a policy table: " + path);
         std::int32_t h[6];
         f.read(reinterpret_cast<char*>(h), sizeof h);
         Q = h[0], n_queue = h[1], n_imb = h[2], n_spread = h[3], n_sig = h[4], k = h[5];
@@ -214,7 +215,7 @@ struct DpPolicy {
         doubles(weights, k);
         table.resize(static_cast<std::size_t>(2 * Q + 1) * n_queue * n_imb * n_spread * n_sig);
         f.read(reinterpret_cast<char*>(table.data()), static_cast<std::streamsize>(table.size()));
-        if (!f) throw std::runtime_error("truncated policy table: " + path);
+        if (!f) throw lobiq::Error(lobiq::Layer::Backtest, "truncated policy table: " + path);
     }
 
     static int bucket(const std::vector<double>& edges, double x) {

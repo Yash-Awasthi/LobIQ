@@ -15,34 +15,81 @@ concurrency:
 
 jobs:
   build:
+    name: ${{ matrix.name }} / ${{ matrix.preset }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # Two questions, two rows of the matrix. Conformance: the floor compilers the README promises
+      # (GCC 13, Clang 18) on release plus every sanitizer preset, and the newest pair (gcc-14, clang-20)
+      # on release and debug — debug on the newest pair only, to bound CI minutes. A second
+      # compiler is where a stray extension shows up, not the first: clang caught a GCC-only constexpr
+      # std::nan("") in tests/budget_test.cpp on the first run of this matrix.
+      #
+      # Ubuntu 24.04 has no gcc-15 package, so "current stable GCC" is gcc-14 here and the reason is
+      # stated rather than papered over with a PPA nobody audited. Clang 20 comes from the image's own
+      # repositories. GCC 15 and Clang 21 appear in README as hand measurements on the Arch box, which
+      # is a different claim from a job that runs on every pull request.
       matrix:
-        cxx: [g++, clang++]
-        preset: [debug, release, asan, ubsan, tsan]
+        include:
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: release}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: asan}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: ubsan}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: tsan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: release}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: asan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: ubsan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: tsan}
+          - {name: gcc-14, cc: gcc-14, cxx: g++-14, pkgs: 'g++-14', preset: release}
+          - {name: gcc-14, cc: gcc-14, cxx: g++-14, pkgs: 'g++-14', preset: debug}
+          - {name: clang-20, cc: clang-20, cxx: clang++-20, pkgs: 'clang-20', preset: release}
+          - {name: clang-20, cc: clang-20, cxx: clang++-20, pkgs: 'clang-20', preset: debug}
     env:
+      CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-${{ runner.os }}-${{ matrix.cxx }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ matrix.cxx }}-
+          key: vcpkg-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ matrix.name }}-
+      - name: the compiler this job is about
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.pkgs }} ccache
+          ${{ matrix.cxx }} --version | head -1
+      # The cache is keyed on the compiler and on anything that changes what a translation unit
+      # compiles to. Restore-keys let a changed source file reuse the unchanged translation units, which
+      # is where the win is: a cold build of the 32 tools is 178 s here and a fully warm one is 2 s.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.ccache
+          key: ccache-${{ matrix.name }}-${{ matrix.preset }}-${{ hashFiles('src/**', 'apps/**', 'tests/**', 'bench/**', 'fuzz/**', 'CMakeLists.txt', 'CMakePresets.json') }}
+          restore-keys: |
+            ccache-${{ matrix.name }}-${{ matrix.preset }}-
+            ccache-${{ matrix.name }}-
       - run: |
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
           sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
           sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
       - run: sudo sysctl vm.mmap_rnd_bits=28
-      - run: cmake --preset ${{ matrix.preset }}
+      - run: cmake --preset ${{ matrix.preset }} -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - run: cmake --build build/${{ matrix.preset }}
+      - name: what the cache saved
+        if: always()
+        run: ccache --show-stats --verbose | head -20
       - run: ctest --test-dir build/${{ matrix.preset }} --output-on-failure
       - if: matrix.preset == 'release'
         run: build/release/bench/lobiq_bench --benchmark_min_time=0.01s
       - if: matrix.preset == 'release'
         run: scripts/check_cli.sh build/release/apps
+      - if: matrix.preset == 'release'
+        name: every tool has one main and names the argument it refused
+        run: scripts/apps_shape.sh build/release/apps
+      - if: matrix.preset == 'release'
+        name: every result document says where its numbers came from
+        run: scripts/result_header.sh --check
       - if: matrix.preset == 'release'
         name: the ledger still reproduces its synthetic-day claims
         run: LOBIQ_BIN=build/release/apps scripts/findings.sh --check
@@ -93,12 +140,138 @@ jobs:
       - name: every tool against the published table
         run: scripts/bench_gate.sh build/release --check
 
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # A floor per module rather than one repository number: an average lets src/net/ rot while
+    # src/book/ climbs. The job rebuilds the tree with --coverage (the preset build is not
+    # instrumented, so this is a second full build, about eight minutes with the suite).
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-coverage-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-coverage-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y gcovr
+      - name: every module at or above its floor
+        run: scripts/coverage.sh --check | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: coverage-csv
+          path: build/coverage.csv
+
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The image is the path most readers take, so it is built here and then used the way the README
+    # says to use it: read-only root, no capabilities, no new privileges. A demo that needs one of
+    # those back is a demo that would have been broken for its reader.
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t lobiq .
+      - name: every demo, read-only and without capabilities
+        run: |
+          flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+          docker run $flags -v "$PWD/out:/lobiq/out" lobiq
+      - name: the studio serves its page as an unprivileged user
+        run: |
+          flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+          docker volume create lobiq-data
+          docker run -d $flags --name studio -p 8000:8000 -v lobiq-data:/lobiq/data \
+            lobiq lobiq studio --bind 0.0.0.0
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/ | grep -qi lobiq
+          docker exec studio id -un | grep -qx lobiq
+          docker rm -f studio
+
+  reproducible:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Two builds of the same tree at two different paths, every binary hashed: "this binary came from
+    # this commit" is only a claim if a rebuild produces the same bytes. RelWithDebInfo, because
+    # without debug info no path can leak and the check would pass without proving anything.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-reproduce-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-reproduce-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: scripts/reproduce.sh --check
+
+  tidy:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # clang-tidy on the units that compile something this PR touched; the whole tree is weekly
+    # (tidy-weekly.yml). A file may not gain findings and a new file starts at zero — a budget, because
+    # the first full run found 384 of them.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-tidy-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-tidy-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y clang-tidy
+      - run: scripts/tidy.sh --changed "origin/${{ github.base_ref }}" --check | tee -a "$GITHUB_STEP_SUMMARY"
+
+  warnings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # A full build of the `warnings` preset and a count per file: a file may not gain warnings, and a
+    # new file starts at zero. See scripts/warnings.sh for why a budget rather than a fix.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-warnings-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-warnings-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: scripts/warnings.sh --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - run: scripts/security_gates.sh
+      # The map has to match the folder: a document added without a row here is how an index starts
+      # lying about what the layer contains.
+      - name: the index lists every document in docs/exec
+        run: scripts/docs_index.sh --check
+      - name: every subsystem diagram is current, and the page shows it
+        run: scripts/diagrams.sh --check
+      - name: every relative link in the docs resolves
+        run: scripts/check_links.sh --check
+      - name: this machine meets the toolchain floor the README states
+        run: scripts/toolchain.sh --check
+      - name: no first-party header includes a heavy header it does not use
+        run: scripts/include_audit.sh
+      # A dependency pin with no date on it is a pin nobody re-reads. The policy is one bump a quarter
+      # with the dependency diff in the PR; this is the part a machine can hold.
+      - name: the vcpkg baseline is recorded and recent
+        run: scripts/vcpkg_baseline.sh --check
 
   fpga:
     runs-on: ubuntu-24.04
@@ -184,6 +357,9 @@ jobs:
       - name: every app refuses bad arguments
         shell: bash
         run: scripts/check_cli.sh build/release/apps
+      - name: every tool has one main and names the argument it refused
+        shell: bash
+        run: scripts/apps_shape.sh build/release/apps
       - name: the ledger still reproduces its synthetic-day claims
         shell: bash
         env:

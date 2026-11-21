@@ -1,0 +1,47 @@
+# Warnings per file under the `warnings` preset (scripts/warnings.sh --write).
+# Rule: a file may not gain warnings, and a new file starts at zero. Fix a row by fixing
+# the file and re-running --write; never by raising it.
+# format: path<TAB>count
+apps/book_replay.cpp	1
+apps/itch_count.cpp	2
+apps/itch_mlofi.cpp	2
+apps/itch_realism.cpp	4
+apps/itch_study.cpp	22
+apps/itch_surveil.cpp	6
+apps/pm_app.hpp	50
+apps/pm_stats.cpp	2
+bench/book_study.cpp	3
+bench/fork_bench.cpp	2
+bench/jitter.cpp	1
+bench/wake_bench.cpp	5
+src/backtest/intensity.hpp	50
+src/backtest/risk.hpp	27
+src/backtest/strategies.hpp	88
+src/book/level_radix.hpp	333
+src/book/tick_book.hpp	495
+src/core/perf_counters.hpp	20
+src/core/sha256.hpp	2
+src/exec/sim_venue.hpp	8
+src/exec/types.hpp	49
+src/pm/book.hpp	88
+src/pm/gamma.hpp	6
+src/sources/queue_reactive.hpp	36
+src/strategy/features.hpp	29
+src/strategy/markov.hpp	22
+src/strategy/microstructure.hpp	96
+src/strategy/mlofi.hpp	299
+src/strategy/tick_stats.hpp	1
+src/surveil/surveil.hpp	8
+tests/backtest_test.cpp	8
+tests/book_test.cpp	16
+tests/engine_test.cpp	1
+tests/features_test.cpp	1
+tests/histogram_test.cpp	1
+tests/itch_test.cpp	6
+tests/matching_test.cpp	3
+tests/mlofi_test.cpp	5
+tests/parallel_test.cpp	1
+tests/replay_exchange_test.cpp	1
+tests/store_test.cpp	2
+tests/surveil_test.cpp	1
+tests/symreg_test.cpp	4

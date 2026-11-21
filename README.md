@@ -12,7 +12,7 @@ Before the list, which layer is the point. There are three, and only the first o
 - **Core** — the engines and the numbers they hit: a 41 ns order-book update, a full Nasdaq day
   replayed and hash-checked at 114-121M messages/s, a deterministic matching engine, a simulated
   venue, pre-trade risk and an order manager, all under a gate that fails CI when a tool's
-  instructions move by 3%. Everything below exists to give this layer something to compute, and to
+  instructions move by 1%. Everything below exists to give this layer something to compute, and to
   make its numbers checkable by a stranger.
 - **Models** — the finance: OFI and the micro-price, the value of queue position, GARCH and HAR,
   Hawkes flow, HMM regimes, ridge alpha with conformal intervals, options, execution schedules and
@@ -82,21 +82,30 @@ Analysis, Prediction and Order book tabs show runs made on synthetic days when t
 
 **2. Docker or Podman, no build.** The image holds the built tools, the studio and the sample data.
 
-```
-docker run --rm -v "$PWD/out:/lobiq/out" ghcr.io/yash-awasthi/lobiq        # every demo; open out/index.html
+```bash
+# The image runs as an unprivileged user and needs to write only out/ and its data volume, so the
+# documented line also takes away what it does not need: a read-only root, no capabilities, no /tmp.
+flags="--rm --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+# -u on the bind mount only: out/ is a host directory owned by you, and the image is uid 10001. A
+# named volume keeps the ownership the image gave it, so the data lines need no -u.
 
-docker volume create lobiq-data                                            # days and reports persist here
-docker run --rm -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq synthetic
-docker run --rm -p 8000:8000 -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq studio --bind 0.0.0.0
+docker run $flags -u "$(id -u):$(id -g)" -v "$PWD/out:/lobiq/out" \
+  ghcr.io/yash-awasthi/lobiq   # every demo; open out/index.html
+
+docker volume create lobiq-data                                       # days and reports persist here
+docker run $flags -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq synthetic
+docker run $flags -p 8000:8000 -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq studio --bind 0.0.0.0
 ```
 
 Then open http://localhost:8000/: every tab works on the two synthetic days (symbol `QRSIM`). For a
-real Nasdaq day, `docker run --rm -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq get 2025-12-10`
+real Nasdaq day, `docker run $flags -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq get 2025-12-10`
 downloads, verifies and stores it (a public file of 5 to 10 GB; Nasdaq's server limits each connection,
 so expect an hour or more without `aria2c`). Any `lobiq` command runs the same way.
 
 **3. Native build (Ubuntu 24.04, Arch, or WSL2 Ubuntu).** Needs GCC 13 or Clang 18 or newer, CMake 3.28+,
-Ninja, OpenSSL headers, Python 3 for the studio, and vcpkg for the C++ dependencies:
+Ninja, OpenSSL headers, Python 3 for the studio, and vcpkg for the C++ dependencies. Those are the
+floor, both documents are parsed by `scripts/toolchain.sh`, and `docs/results/toolchain.tsv` records the
+versions it was actually measured on:
 
 ```
 sudo apt install g++ cmake ninja-build git curl zip unzip tar pkg-config libssl-dev python3   # Ubuntu
@@ -123,11 +132,11 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 <!-- facts:begin (scripts/repo_facts.sh --write) -->
 | what | count | how |
 |---|---|---|
-| test cases | **439** | `ctest -N` on the configured tree |
+| test cases | **448** | `ctest -N` on the configured tree |
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
-| CMake presets | **10** | names in `CMakePresets.json` |
-| source lines | **38567** | `git ls-files` over first-party sources |
+| CMake presets | **11** | names in `CMakePresets.json` |
+| source lines | **41946** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
@@ -338,6 +347,7 @@ Where to read the code:
 | Research studio: job runner, leaderboard, book viewer | `studio/server.py`, `studio/static/` |
 | Pools that grow by moving pages (mremap, huge pages kept) | `src/core/pool.hpp` |
 | Design decisions and their reasons | `docs/exec/DECISIONS.md`, `docs/exec/DESIGN.md` |
+| One diagram per subsystem, generated from the source and checked | `docs/exec/DIAGRAMS.md`, `scripts/diagrams.sh` |
 
 Every number below names the command that produced it. Phases and what is not planned:
 [plan.md](plan.md); state and verification: [STATUS.md](STATUS.md). Studies from
@@ -469,11 +479,13 @@ replay is unchanged within noise. A lookahead prefetch on the per-symbol path wa
 
 ## Tests
 
-`ctest -N` lists 431 entries: GoogleTest, RapidCheck and end-to-end runs of `lobiq`, `itch_study`,
-`itch_leadlag` and the studio; the release test binary itself reports 417 GoogleTest cases, of which
-416 run here and one (`PerfCounters.CountsInstructionsWhenAvailable`) skips where the machine
-exposes no hardware performance counters. The sanitizer presets drop the tests that need real
-counters.
+`ctest -N` lists the cases (the generated block above has the current count): GoogleTest, RapidCheck and
+end-to-end runs of `lobiq`, `itch_study`, `itch_leadlag` and the studio. One case
+(`PerfCounters.CountsInstructionsWhenAvailable`) skips where the machine exposes no hardware
+performance counters, and the sanitizer presets drop the tests that need them. The compiler matrix in
+CI is GCC 13 and Clang 18 (the floor, release plus asan/ubsan/tsan) and GCC 14 and Clang 20 (release
+and debug); GCC 15 and Clang 21 have only been measured by hand on the Arch box, because Ubuntu 24.04
+packages neither.
 
 - A synthetic fixture is regenerated byte for byte; its golden BBO and matching-engine hashes
   are equal under GCC 13 / 15 and Clang 18 / 21.
@@ -500,9 +512,15 @@ counters.
 - The gate, `lobiq gate` (`scripts/bench_gate.sh`): ten tools on one bounded workload, with
   cachegrind instructions per run and the tool's own digest where it prints one (`book_replay`'s
   BBO hash per symbol, `pm_live`'s `decision_hash`). CI runs `lobiq gate --check` and fails when a
-  row moves more than ±3 % or a digest changes. The ns/event column beside it is a wall clock from
+  row moves more than ±1 % or a digest changes. `scripts/bench_gate.sh --noise` checks the gate
+  itself — five runs per row, fail above a 2 % interquartile range — so a machine too noisy to gate
+  on says so instead of producing a green tick. The ns/event column beside it is a wall clock from
   the machine named in the file and is deliberately not gated — it moves by more than a hundred
   percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
+- Cache and branch behaviour of the same three loops, from cachegrind's simulator rather than a PMU, so
+  it runs in the container: [docs/results/cache-sim.md](docs/results/cache-sim.md) (`scripts/cache_sim.sh`).
+  Its branch column agrees with the bare-metal counters in PERF R11 to within 6%; its LLC column does
+  not, and the file says which of the two to quote.
 - The ledger, `lobiq findings` (`scripts/findings.sh`): every number this repository asserts, with
   the command that produces it, the file it appears in and the commit at which it was true
   ([docs/results/findings.md](docs/results/findings.md)). `--check` re-runs the rows measured on the

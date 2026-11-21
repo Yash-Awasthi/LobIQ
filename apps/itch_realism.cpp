@@ -19,6 +19,8 @@
 #include "feed/itch.hpp"
 #include "strategy/microstructure.hpp"
 #include "strategy/realism.hpp"
+#include "core/error.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -104,7 +106,7 @@ struct Collector {
 Stats collect(const std::filesystem::path& dir, const std::string& sym) {
     const auto names = data::read_symbols(dir);
     const auto it = names.find(sym);
-    if (it == names.end()) throw std::runtime_error("symbol " + sym + " not in " + dir.string());
+    if (it == names.end()) throw lobiq::Error(lobiq::Layer::Apps, "symbol " + sym + " not in " + dir.string());
     Stats s;
     book::TickBook b;
     Collector c{b, s};
@@ -142,6 +144,9 @@ Stats collect(const std::filesystem::path& dir, const std::string& sym) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: itch_realism <store-A> <SYMBOL-A> <store-B> <SYMBOL-B>";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc != 5) return std::fprintf(stderr, "usage: itch_realism <store-A> <SYMBOL-A> <store-B> <SYMBOL-B>\n"), 2;
     const std::filesystem::path da = argv[1], db = argv[3];
     if (!std::filesystem::is_directory(da) || !std::filesystem::is_directory(db))

@@ -14,8 +14,10 @@ import json
 import os
 import re
 import secrets
+import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -270,6 +272,10 @@ def kill_group(proc, grace=5.0):
 
 class Busy(Exception):
     """More runs than the studio will start at once."""
+
+
+class ReaderGone(Exception):
+    """The stream's reader left; internal to _stream, never seen by a client."""
 
 
 class Job:
@@ -653,6 +659,27 @@ class Handler(BaseHTTPRequestHandler):
         except subprocess.TimeoutExpired:
             return self._json(504, {"error": "timed out"})
 
+    def _reader_gone(self):
+        """True when the browser has closed its end of this stream.
+
+        A write is not a reliable test: the first write after a close lands in the socket buffer and
+        returns happily, and the story's keepalive only comes around every 15 s, so a run could sit
+        there for a quarter of a minute after its reader left. A closed peer is readable *now*, with
+        the peek returning EOF, which is a fact about the connection rather than a guess about it.
+        """
+        try:
+            readable, _, _ = select.select([self.connection], [], [], 0)
+        except (OSError, ValueError):
+            return True
+        if not readable:
+            return False
+        try:
+            return self.connection.recv(1, socket.MSG_PEEK) == b""
+        except (BlockingIOError, InterruptedError):
+            return False
+        except OSError:
+            return True
+
     def _stream(self, job):
         """Server-sent events: one 'line' event per output line, then 'done' with the exit code."""
         self.send_response(200)
@@ -663,10 +690,12 @@ class Handler(BaseHTTPRequestHandler):
         try:
             while True:
                 with job.cond:
+                    # Half a second, so a reader that leaves is noticed in half a second rather than at
+                    # the next keepalive. The check is one select() and a peek, not a poll of the tool.
                     while sent == len(job.lines) and job.rc is None:
-                        job.cond.wait(15)
-                        if sent == len(job.lines) and job.rc is None:
-                            break
+                        if self._reader_gone():
+                            raise ReaderGone
+                        job.cond.wait(0.5)
                     new, rc = job.lines[sent:], job.rc
                 for line in new:
                     self.wfile.write(f"event: line\ndata: {json.dumps(line)}\n\n".encode())
@@ -678,7 +707,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not new:
                     self.wfile.write(b": keepalive\n\n")
                 self.wfile.flush()
-        except (BrokenPipeError, ConnectionResetError):
+        except (BrokenPipeError, ConnectionResetError, ReaderGone):
             # The tab closed or navigated away: nobody is reading this run any more, so stop it rather
             # than leave a tool writing into a pipe that no longer has a reader.
             job.terminate("the reader disconnected")

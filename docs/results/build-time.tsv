@@ -1,0 +1,36 @@
+# Per-tool compile time from scripts/build_time.sh --write on the development container
+# (20 cores, gcc-13 release): seconds and the share of the whole compile, minimum of three
+# clean builds on 2026-11-24. Not a gate baseline: --check compares two measurements of the
+# same machine, so CI measures the base branch instead of reading this file.
+book_replay	17.0	2.17
+checkpoint	9.7	1.24
+gen_day	6.3	0.81
+gen_fixture	5.6	0.72
+ingest	6.9	0.88
+itch_alpha	14.9	1.90
+itch_backtest	193.1	24.68
+itch_bestex	10.0	1.28
+itch_book	10.6	1.35
+itch_count	1.4	0.18
+itch_dump	2.1	0.27
+itch_hawkes	11.6	1.48
+itch_latency	186.5	23.84
+itch_leadlag	12.4	1.59
+itch_lobster	14.1	1.80
+itch_markov	7.4	0.95
+itch_mlofi	11.5	1.47
+itch_realism	11.3	1.44
+itch_regime	14.2	1.82
+itch_study	20.7	2.65
+itch_surveil	12.8	1.64
+itch_today	7.9	1.01
+itch_vol	13.5	1.73
+options	6.0	0.77
+pm_arb	26.0	3.32
+pm_exec	50.4	6.44
+pm_live	51.4	6.57
+pm_mm	11.2	1.43
+pm_record	13.3	1.70
+pm_stats	13.6	1.74
+store_cat	4.5	0.58
+transcode	4.4	0.56

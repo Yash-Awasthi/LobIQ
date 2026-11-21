@@ -16,10 +16,8 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
 #include <memory>
 #include <mutex>
-#include <sstream>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -38,6 +36,7 @@
 #include "pm/reader.hpp"
 #include "pm/session.hpp"
 #include "pm/report.hpp"
+#include "core/error.hpp"
 
 namespace fs = std::filesystem;
 using namespace lobiq;
@@ -672,7 +671,7 @@ int replay(const Options& o) {
     }
     if (!o.dump_fills.empty()) {
         std::FILE* f = std::fopen(o.dump_fills.c_str(), "w");
-        if (!f) throw std::runtime_error("cannot write " + o.dump_fills.string());
+        if (!f) throw lobiq::Error(lobiq::Layer::Apps, "cannot write " + o.dump_fills.string());
         for (const MakerFill& m : fills)
             std::fprintf(f, "%lld %u %c %d %.6f\n", static_cast<long long>(m.ns), m.token, m.buy ? 'B' : 'S', m.px, m.qty);
         std::fclose(f);

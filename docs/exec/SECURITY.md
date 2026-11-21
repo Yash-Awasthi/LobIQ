@@ -41,3 +41,96 @@ Scope: local paper system, no live orders (D1). Assets: correctness of results, 
   design; that is the contract under test, not a hole in it.
 - SEC-G5 `grep -rnE 'std::system\(|\bsystem\(\s*"|popen\(|\bexec[lv]p?e?\(' src apps` -> no hits. (First form `system\(` also matched the ITCH writers' system-event methods.)
 - SEC-G1, G2, G5 run as scripts/security_gates.sh (CI job `gates`); G4 in the CI fuzz job; G3 is a runtime check, done at E4.5 (127.0.0.1 only).
+
+## The studio's capability token (SEC12)
+
+The studio is a local web page that can start the tools, so the question is not "who may reach port
+8000" (that is SEC3's loopback bind) but "which page in the browser may drive it". A page can address
+127.0.0.1 without being same-origin with it: a hostile tab, a proxied preview, an embedded iframe.
+
+- SEC12 The server mints one random token per process (`secrets.token_urlsafe`), renders it only into
+  the page it serves itself, requires it on every mutation in an `X-Lobiq-Token` header, and compares
+  it with `hmac.compare_digest`. A cross-origin page cannot read the token (it cannot read the studio's
+  HTML), and cannot set a custom header on a simple request without a preflight, which is refused by
+  the same-origin check. Loops: the origin check (`Origin` must match `Host`), the token, then the run.
+- SEC12a The token is not a user password and is not persisted: restarting the studio invalidates every
+  tab, which is the intended behaviour (`401 missing or stale capability token: reload the studio page`).
+- SEC12b The test suite pins the refusals rather than the happy path: `test_foreign_host_refused`,
+  `test_cross_origin_post_refused`, `test_form_post_refused`, and a 401 for a request without the
+  header (`studio/test_studio.py`, class `Security`).
+
+## The container (SEC13)
+
+The image is a delivery vehicle for the same paper tools, so its threat surface is what it can reach
+rather than what it contains: no order entry (SEC6), no secrets (SEC7), no shell-outs (SEC10).
+
+- SEC13 The runtime stage runs as `USER lobiq` (uid 10001, no shell, no sudo) and owns exactly two
+  directories: `/lobiq/out` (reports) and `/lobiq/data` (stored days, `LOBIQ_DATA`). Everything else is
+  root-owned and only readable, which is what makes `--read-only` possible.
+- SEC13a The documented run line drops the capabilities that would let it grow: `--read-only
+  --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp`. The demos still pass under those flags
+  with the pinned totals (the CI `container` job).
+- SEC13b `scripts/security_gates.sh` fails when the runtime stage loses its `USER` line (SEC-G7) or when
+  a documented command asks for `--privileged`, `--cap-add=ALL`, `--userns=host` or `--pid=host`
+  (SEC-G8). A README that recommends `--privileged` is a gate failure, not a style issue.
+- SEC13c The studio inside the container binds `0.0.0.0` only because the port is published to the
+  host's loopback by the reader's own `-p 8000:8000`; the token (SEC12) is unchanged by that.
+
+## The supply chain (SEC14)
+
+- SEC14 C++ dependencies come from vcpkg at a pinned `builtin-baseline` in `vcpkg.json`, so a build
+  either gets the audited versions or fails; the baseline is bumped deliberately, not by drift.
+- SEC14a `vcpkg.json` is the only manifest: no `pip install`, no `npm install`, no fetched binary in
+  the build. The studio and the scripts are Python 3 standard library and bash.
+- SEC14b The image pins `ubuntu:24.04` by tag and `VCPKG_COMMIT` by commit. Pinning by digest is
+  recorded as future work in plan.md, with the reason there: the tag is what a rebuild-from-README
+  reader can actually reproduce.
+- SEC14c Gate SEC-G2 refuses a tracked key by extension and SEC-G6 refuses credential-shaped content,
+  so a committed secret is caught by the same command that catches an order endpoint: `scripts/security_gates.sh`
+  runs in CI's `gates` job and in `scripts/verify.sh`.
+- SEC14d The pin has a date on it. `scripts/vcpkg_baseline.sh --check` fails when `vcpkg.json`'s
+  baseline is not the one in `docs/results/vcpkg-baseline.tsv`, when the dependency set moved without a
+  record, and when the record is more than 120 days old. The policy is one bump per quarter with the
+  dependency diff in the PR and a full test run before it lands; the script holds the part of that a
+  machine can hold, and a stale record is the reminder that a person cannot be the only mechanism.
+
+## Dependency and image scanning (SEC15)
+
+- SEC15 `scripts/deps_scan.sh` fails on three things: a HIGH or CRITICAL vulnerability in the image
+  that is not allowlisted, an allowlist row past its expiry date, and an allowlist row whose finding
+  has gone (a permission nobody needs any more is not a permission). The allowlist is
+  `scripts/vuln_allowlist.tsv`, one line per package and severity, with the reason and the date the
+  reason stops being enough. `scripts/security-weekly.yml` runs it on Mondays against the freshly built
+  runtime image.
+- SEC15a The first scan, 2026-11-25, found **164 findings, all of them in one package**:
+  `linux-libc-dev` (152 HIGH, 12 CRITICAL). The reason it is allowlisted is that the package is kernel
+  headers — build-time text, no object code, and the kernel that runs the container is the host's, not
+  anything from the image. That reason lives in the allowlist row rather than only here, because the
+  row is what fails when it expires on 2027-02-24.
+- SEC15b The studio has no third-party Python at all, and that is checked rather than claimed:
+  `deps_scan.sh` parses every `studio/*.py` and fails on an import that is not in
+  `sys.stdlib_module_names` or a sibling module. A `requirements.txt` that ever appears moves the check
+  to `pip-audit`, which the same job installs; if it appears without `pip-audit` available, the gate
+  fails rather than skipping.
+- SEC15c `gitleaks detect` over all 168 commits found nothing, and the check has teeth: a synthetic
+  repository holding a `ghp_…` token exits 1 with rule `github-pat`. The AWS documentation key
+  (`AKIA…EXAMPLE`) is allowlisted inside gitleaks itself — that is not a leak, and it is why SEC-G6
+  keeps its own patterns instead of relying on gitleaks alone.
+- SEC15d What the scanners do not cover: a truncated fake private key (`-----BEGIN RSA PRIVATE KEY-----`
+  with no key material) is invisible to gitleaks' private-key rule. SEC-G6's PEM-header pattern and
+  SEC-G2's extension gate are what catch that shape, which is why all three exist rather than one.
+
+## Gates, as run
+
+| Gate | Command | Where |
+|---|---|---|
+| SEC-G1 | `grep -rnE '[/"]clob\.|"/orders?\b|private_key|secp256k1|keccak|signTypedData' src apps` | `security_gates.sh`, CI `gates` |
+| SEC-G2 | `git ls-files \| grep -E '\.(key\|pem\|p12\|pfx\|keystore\|env\|secret)$'` | `security_gates.sh`, CI `gates` |
+| SEC-G3 | `ss -ltnp` shows the studio on 127.0.0.1 only | run by hand (E4.5) |
+| SEC-G4 | five fuzzers, 60 s each, corpus replayed by `ctest -R Fuzz` | CI `fuzz`, weekly |
+| SEC-G5 | `grep -rnE 'std::system\(\|\bsystem\(\s*"\|\bpopen\(\|\bexec[lv]p?e?\(' src apps` | `security_gates.sh`, CI `gates` |
+| SEC-G6 | `git grep` for private-key headers, AWS/GitHub/Slack/OpenAI token shapes | `security_gates.sh`, CI `gates` |
+| SEC-G7 | the last `FROM` stage of `Dockerfile` declares a non-root `USER` | `security_gates.sh`, CI `gates` |
+| SEC-G8 | no `--privileged`, `--cap-add=ALL`, `--userns=host`, `--pid=host` in docs or scripts | `security_gates.sh`, CI `gates` |
+| SEC-G9 | `trivy` HIGH/CRITICAL in the runtime image, allowlist with expiry, stdlib-only `studio/` | `deps_scan.sh`, CI `security-weekly` |
+| SEC-G10 | `gitleaks detect` over the whole history | CI `security-weekly` |

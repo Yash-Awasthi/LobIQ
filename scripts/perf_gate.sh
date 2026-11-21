@@ -2,7 +2,9 @@
 # Fails when a change moves a hot path more than ±LIMIT_PCT % of its instructions against its base.
 # Usage: perf_gate.sh <base-build-dir> <head-build-dir>   (both built with the release preset)
 # Instruction counts under cachegrind are deterministic to about 0.002% run to run and do not
-# depend on the machine, so shared CI runners can gate on them where timings would be noise.
+# depend on the machine, so shared CI runners can gate on them where timings would be noise; the
+# threshold is ±1%, about five times the widest spread measured across sessions (0.22%). The gate's
+# own repeatability is proven by `scripts/bench_gate.sh --noise`.
 #
 # The ten rows are the same ten as scripts/bench_gate.sh — read from scripts/gate_rows.tsv, so a new
 # tool is added in one place. The base worktree's binaries are compared with the head's on the same
@@ -13,7 +15,7 @@
 set -euo pipefail
 base=${1:?base build dir}
 head=${2:?head build dir}
-limit=${LIMIT_PCT:-3}
+limit=${LIMIT_PCT:-1}
 sample=$(dirname "$0")/../data/sample/pm-20261009T1600-20min
 rows=$(dirname "$0")/gate_rows.tsv
 tmp=$(mktemp -d)

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include "core/error.hpp"
 
 namespace lobiq::net {
 
@@ -58,7 +59,7 @@ class JsonReader {
 
    private:
     [[noreturn]] void fail(const char* what) const {
-        throw std::runtime_error(std::string("json: ") + what + " at byte " + std::to_string(i_));
+        throw lobiq::Error(lobiq::Layer::Net, std::string("json: ") + what + " at byte " + std::to_string(i_));
     }
     void skip() {
         while (i_ < t_.size() && (t_[i_] == ' ' || t_[i_] == '\t' || t_[i_] == '\n' || t_[i_] == '\r')) ++i_;

@@ -24,6 +24,7 @@
 #include "feed/itch.hpp"
 #include "strategy/microstructure.hpp"
 #include "strategy/mlofi.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -76,6 +77,8 @@ std::vector<Interval> replay(const std::filesystem::path& dir, std::uint16_t loc
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_mlofi <store> <SYMBOL,SYMBOL,...> [--interval SECONDS] [--split HH:MM]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--interval", "--split"}, usage)) return 2;
     std::uint64_t step = 10 * kNsPerS, split = (12 * 3600 + 45 * 60) * kNsPerS;
     std::vector<const char*> pos;
     for (int i = 1; i < argc; ++i) {

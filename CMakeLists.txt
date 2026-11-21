@@ -8,9 +8,27 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # 1.13 can assert on.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-add_compile_options(-Wall -Wextra -Werror)
+# -Werror is a default rather than a constant so the warnings preset can turn it off and count instead of
+# fixing: a pile of 1,807 sign-conversion warnings is a project, and a project needs a ratchet before it
+# needs a hero. scripts/warnings.sh keeps the count from growing.
+option(LOBIQ_WERROR "Treat warnings as errors" ON)
+add_compile_options(-Wall -Wextra)
+if(LOBIQ_WERROR)
+  add_compile_options(-Werror)
+endif()
 
 option(LOBIQ_FUZZ "Build libFuzzer targets (clang only)" OFF)
+
+# Reproducible binaries: two builds of the same commit, from two directories, should hash the same,
+# or "this binary is that source" is a claim nobody can check. Two things make them differ otherwise:
+# the absolute path of the build tree (in __FILE__ and in debug info) and the linker's random build id.
+# SOURCE_DATE_EPOCH is honoured by the compiler for anything time-stamped; nothing here embeds a date,
+# so the flags below are the whole job and the digest is checked by scripts/reproduce.sh.
+option(LOBIQ_REPRODUCIBLE "Map the build path out and drop the build id" ON)
+if(LOBIQ_REPRODUCIBLE)
+  add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
+  add_link_options(-Wl,--build-id=none)
+endif()
 
 find_program(CCACHE ccache)
 if(CCACHE)
@@ -27,8 +45,10 @@ find_package(zlib-ng CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_package(OpenSSL REQUIRED)
 
-add_library(lobiq_core INTERFACE)
-target_include_directories(lobiq_core INTERFACE src)
+# Header-only but for one translation unit: src/core/pool.cpp holds the allocation-failure path, which has
+# to be a real function so the book update loop can be compiled with -fno-exceptions.
+add_library(lobiq_core STATIC src/core/pool.cpp)
+target_include_directories(lobiq_core PUBLIC src)
 
 add_library(lobiq_data STATIC src/data/store.cpp src/data/gzip.cpp)
 target_link_libraries(lobiq_data PUBLIC lobiq_core zstd::libzstd lz4::lz4 zlib-ng::zlib Threads::Threads)
@@ -37,6 +57,17 @@ enable_testing()
 # Strategies register themselves by name; a new file under strategies/ is picked up on reconfigure.
 file(GLOB LOBIQ_STRATEGY_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/strategies/*.cpp)
 file(GLOB LOBIQ_QUOTER_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/strategies/pm/*.cpp)
+# One copy of the strategy code, compiled once and linked by everything that registers strategies:
+# itch_backtest, itch_latency, pm_live, pm_exec and the test binaries used to build these ten files three
+# times over. An OBJECT library rather than a STATIC one on purpose: strategies register themselves from
+# a static initialiser, and a static archive drops any object nobody references — which is every strategy
+# at link time. The first attempt was STATIC and three Registry tests segfaulted on an empty registry.
+# Measured after the change (scripts/build_time.sh): the two heaviest tools were 24.7 % and 23.8 % of
+# the build and are now one small executable each over shared objects.
+add_library(lobiq_strategies OBJECT ${LOBIQ_STRATEGY_SOURCES})
+target_link_libraries(lobiq_strategies PUBLIC lobiq_core lobiq_data)
+add_library(lobiq_quoters OBJECT ${LOBIQ_QUOTER_SOURCES})
+target_link_libraries(lobiq_quoters PUBLIC lobiq_core zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 
 add_subdirectory(tests)
 add_subdirectory(bench)

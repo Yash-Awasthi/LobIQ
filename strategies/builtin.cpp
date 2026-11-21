@@ -3,6 +3,7 @@
 #include "backtest/registry.hpp"
 #include "backtest/strategies.hpp"
 #include "book/itch_apply.hpp"
+#include "core/error.hpp"
 
 using namespace lobiq;
 using namespace lobiq::backtest;
@@ -72,7 +73,7 @@ LOBIQ_STRATEGY("avellaneda_stoikov",
                  s.garch.dt_s = p.get("garch_dt_s", 10);
                  if (s.use_garch && !(s.garch.omega > 0 && s.garch.alpha >= 0 && s.garch.beta >= 0 &&
                                       s.garch.alpha + s.garch.beta < 1 && s.garch.dt_s > 0))
-                     throw std::runtime_error("garch needs garch_omega > 0, garch_alpha + garch_beta < 1, garch_dt_s > 0");
+                     throw lobiq::Error(lobiq::Layer::Strategy, "garch needs garch_omega > 0, garch_alpha + garch_beta < 1, garch_dt_s > 0");
                  s.size = size_of(p);
                  s.max_inventory = max_inv(p);
                  s.end_ns = r.config.end_ns;

@@ -1,0 +1,129 @@
+name: perf-weekly
+
+# Is the instruction gate quieter than its own threshold? `bench_gate.sh --check` fails a row that
+# moves more than ±1%, which is only meaningful if the same row reproduces to much less than 1% when
+# nothing changed. Cachegrind is deterministic in principle, so this job measures the gate itself:
+# five runs per row, the interquartile range of the retired-instruction counts, and a failure above
+# 2%. A box too noisy to gate on says so here instead of producing a green tick on a shared runner.
+#
+# It is weekly rather than per-PR because it is five times the work of the gate, and the answer only
+# changes when the machine or the tool does.
+
+on:
+  schedule:
+    - cron: '43 4 * * 2'  # Tuesdays, 04:43 UTC, the day after the fuzz run
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: instruction measurements per row
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-weekly
+  cancel-in-progress: false
+
+jobs:
+  noise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUNS: ${{ inputs.runs || '5' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-perf-gate-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-perf-gate-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y valgrind
+      - name: build every tool the gate measures
+        run: |
+          tools="gen_day ingest checkpoint book_replay itch_backtest itch_mlofi itch_hawkes itch_surveil itch_bestex pm_live"
+          cmake --preset release && cmake --build build/release --target $tools
+      - name: five runs per row, IQR over 2% fails
+        run: scripts/bench_gate.sh build/release --noise | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the same rows still match the published baseline
+        run: scripts/bench_gate.sh build/release --check
+
+  # Compile time per tool, base branch against the pull request's tree, on one machine.
+  #
+  # Absolute seconds move by a factor of two between two builds of the same tree on a shared machine,
+  # so the comparison is each tool's share of the whole compile and the measurement is the minimum of
+  # two clean builds on either side (scripts/build_time.sh explains why). Tools below 3 % of the build
+  # are printed but not gated: at that size the spread on a busy box was 17-21 % for an unchanged tree.
+  #
+  # Weekly, because it is four full builds: this asks whether the tree's compile time drifted, which is
+  # a question about the month, not about the pull request.
+  build-time:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-build-time-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-build-time-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - name: measure the base branch
+        run: |
+          git worktree add ../base "origin/${{ github.event.repository.default_branch }}"
+          ( cd ../base && scripts/build_time.sh build/bt --runs 2 --write "$GITHUB_WORKSPACE/base.tsv" )
+      - name: no tool more than 15 % above the base's share of the build
+        run: scripts/build_time.sh build/bt --runs 2 --check base.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Two independent books, one tape: the std::map reference and the tick book the tools use, over every
+  # symbol of a stored day and every field book_replay prints (not only the BBO hash — a hash agrees
+  # while `crossed` or `errors` could disagree, and the first question is always which field).
+  #
+  # The real day comes from the data cache the daily job fills; when the cache is empty (a fresh
+  # repository, a cleared cache) the job runs the same comparison on a synthetic day and says so in the
+  # summary rather than passing silently. A green tick that did not test what its name says is the
+  # failure mode this job exists to avoid.
+  books-differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-books-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-books-
+      - uses: actions/cache@v6
+        with:
+          path: ~/data
+          key: lobiq-data-${{ github.run_id }}
+          restore-keys: lobiq-data-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: cmake --preset release && cmake --build build/release --target book_replay ingest gen_day
+      - name: every symbol of a stored day, or a synthetic day when the cache is empty
+        run: |
+          store=$(ls -d ~/data/store-* 2>/dev/null | head -1 || true)
+          if [ -z "$store" ]; then
+            echo "no stored day in the cache: comparing the two books on a synthetic day instead" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+            build/release/apps/gen_day 7 390 > "$RUNNER_TEMP/day.bin"
+            build/release/apps/ingest "$RUNNER_TEMP/store" < "$RUNNER_TEMP/day.bin"
+            store=$RUNNER_TEMP/store
+          else
+            echo "stored day: $store" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          CHECK_EVERY=1000 scripts/diff_books.sh "$store" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the profile-guided record is current
+        run: scripts/pgo_gain.sh --check

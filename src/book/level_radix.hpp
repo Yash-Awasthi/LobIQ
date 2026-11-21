@@ -147,14 +147,13 @@ class LevelRadix {
         count_ = o.count_;
     }
 
-    void save(std::vector<std::uint8_t>& out) const {
+    bool save(std::vector<std::uint8_t>& out) const {
         const std::uint32_t head[5] = {free_mid_, free_page_, used_mids_, used_pages_,
                                        static_cast<std::uint32_t>(count_)};
-        detail::put(out, head, sizeof head);
-        detail::put(out, top_, sizeof top_);
-        detail::put(out, top_bits_, sizeof top_bits_);
-        detail::put(out, mids_.data(), used_mids_ * sizeof(Mid));
-        detail::put(out, pages_.data(), used_pages_ * sizeof(Page));
+        return detail::put(out, head, sizeof head) && detail::put(out, top_, sizeof top_) &&
+               detail::put(out, top_bits_, sizeof top_bits_) &&
+               detail::put(out, mids_.data(), used_mids_ * sizeof(Mid)) &&
+               detail::put(out, pages_.data(), used_pages_ * sizeof(Page));
     }
     bool load(const std::uint8_t*& p, const std::uint8_t* end) {
         std::uint32_t head[5];

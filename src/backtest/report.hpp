@@ -11,6 +11,7 @@
 #include "backtest/metrics.hpp"
 #include "backtest/overfit.hpp"
 #include "report/html.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::backtest {
 
@@ -57,7 +58,7 @@ inline ExecStats exec_stats(const Summary& s) {
 
 inline void write_fills(const std::string& path, const Summary& r, char sep = '\t') {
     std::FILE* f = std::fopen(path.c_str(), "w");
-    if (!f) throw std::runtime_error("cannot write " + path);
+    if (!f) throw lobiq::Error(lobiq::Layer::Backtest, "cannot write " + path);
     std::fprintf(f, "ts_ns%csigned_shares%cprice%cmaker\n", sep, sep, sep);
     for (std::size_t i = 0; i < r.fill_ts.size(); ++i)
         std::fprintf(f, "%llu%c%lld%c%u%c%u\n", (unsigned long long)r.fill_ts[i], sep, (long long)r.fill_signed_shares[i], sep,
@@ -67,7 +68,7 @@ inline void write_fills(const std::string& path, const Summary& r, char sep = '\
 
 inline void write_minutes(const std::string& path, const Summary& r, char sep = '\t') {
     std::FILE* f = std::fopen(path.c_str(), "w");
-    if (!f) throw std::runtime_error("cannot write " + path);
+    if (!f) throw lobiq::Error(lobiq::Layer::Backtest, "cannot write " + path);
     std::fprintf(f, "minute%ctotal_usd\n", sep);
     for (std::size_t i = 0; i < r.minute_pnl.size(); ++i) std::fprintf(f, "%zu%c%.2f\n", i, sep, usd(r.minute_pnl[i]));
     std::fclose(f);

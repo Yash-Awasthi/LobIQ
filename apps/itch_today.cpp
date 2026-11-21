@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "report/html.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -75,6 +76,8 @@ struct Symbol {
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_today <report-dir> [--date YYYY-MM-DD] [--store DIR] [--no-page]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--date", "--no-page", "--store"}, usage)) return 2;
     std::string date, store;
     bool page = true;
     std::filesystem::path dir;

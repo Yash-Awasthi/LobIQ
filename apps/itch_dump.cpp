@@ -9,6 +9,7 @@
 
 #include "core/endian.hpp"
 #include "feed/itch.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -140,6 +141,9 @@ struct Dump {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: itch_dump <skip> <count> <slice-out> < stream";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc != 4) {
         std::fprintf(stderr, "usage: itch_dump <skip> <count> <slice-out> < stream\n");
         return 2;

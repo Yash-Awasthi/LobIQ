@@ -23,11 +23,11 @@ tag publishes a release with Linux binaries.
 <!-- facts:begin (scripts/repo_facts.sh --write) -->
 | what | count | how |
 |---|---|---|
-| test cases | **439** | `ctest -N` on the configured tree |
+| test cases | **448** | `ctest -N` on the configured tree |
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
-| CMake presets | **10** | names in `CMakePresets.json` |
-| source lines | **38567** | `git ls-files` over first-party sources |
+| CMake presets | **11** | names in `CMakePresets.json` |
+| source lines | **41946** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the

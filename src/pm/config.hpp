@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "pm/engine.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::pm {
 
@@ -123,7 +124,7 @@ inline void apply_config(EngineParams& p, std::string_view text, const std::stri
         std::string_view line = text.substr(0, nl);
         text = nl == std::string_view::npos ? std::string_view{} : text.substr(nl + 1);
         ++n;
-        auto fail = [&](const std::string& why) { throw std::runtime_error(origin + ":" + std::to_string(n) + ": " + why); };
+        auto fail = [&](const std::string& why) { throw lobiq::Error(lobiq::Layer::Pm, origin + ":" + std::to_string(n) + ": " + why); };
         line = trim(line.substr(0, line.find('#')));
         if (line.empty()) continue;
         const std::size_t eq = line.find('=');

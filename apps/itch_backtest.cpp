@@ -21,6 +21,8 @@
 #include "data/store.hpp"
 #include "feed/itch.hpp"
 #include "core/parallel.hpp"
+#include "core/error.hpp"
+#include "args.hpp"
 
 using namespace lobiq;
 using lobiq::app::configure;
@@ -50,7 +52,7 @@ int sweep(const backtest::StrategyEntry& entry, const backtest::RunSpec& base, c
             }
         runs = std::move(next);
     }
-    if (runs.size() > 1024) throw std::runtime_error("sweep has " + std::to_string(runs.size()) + " runs; at most 1024");
+    if (runs.size() > 1024) throw lobiq::Error(lobiq::Layer::Apps, "sweep has " + std::to_string(runs.size()) + " runs; at most 1024");
     std::string error;
     std::mutex error_lock;
     std::vector<backtest::Config> configs(runs.size());
@@ -70,7 +72,7 @@ int sweep(const backtest::StrategyEntry& entry, const backtest::RunSpec& base, c
             }
         }
     });
-    if (!error.empty()) throw std::runtime_error(error);
+    if (!error.empty()) throw lobiq::Error(lobiq::Layer::Apps, error);
     // Each symbol's runs are one set of trials for the deflated Sharpe ratio.
     std::vector<backtest::SweepTrials> trials;
     for (const auto& [name, locate] : symbols) {
@@ -113,7 +115,7 @@ int sweep(const backtest::StrategyEntry& entry, const backtest::RunSpec& base, c
                 error = e.what();
             }
         });
-    if (!error.empty()) throw std::runtime_error(error);
+    if (!error.empty()) throw lobiq::Error(lobiq::Layer::Apps, error);
     if (symbols.size() > 1) std::printf("symbol\t");
     for (const auto& [k, v] : axes) std::printf("%s\t", k.c_str());
     std::printf("total_usd\tspread_usd\tinventory_usd\tfees_usd\tfills\tmax_abs_inventory\tdiverted_shares\tsharpe_annual\tpsr\tdsr\tmcs_p\n");
@@ -158,7 +160,13 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage_line = "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]";
+    if (!lobiq::app::known_options(argc, argv, {"--fills", "--index", "--minutes", "--report", "--sweep"}, usage_line)) return 2;
     if (argc < 4) return usage();
+    // A store that is not there is an argument error (2), not a run that failed (1).
+    if (!lobiq::app::is_dir(argv[1], "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy>"))
+        return 2;
     const std::string strategy = argv[3];
     backtest::Params p;
     std::string fills_path, minutes_path, report_dir;

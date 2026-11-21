@@ -22,6 +22,7 @@
 #include "core/parallel.hpp"
 #include "feed/itch.hpp"
 #include "strategy/microstructure.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -82,6 +83,9 @@ double pct(std::uint64_t a, std::uint64_t b) { return b ? 100.0 * static_cast<do
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: itch_leadlag <store>[,<store>..] [A:B[:-1],..]";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc < 2 || argc > 3 || argv[1][0] == '-') {
         std::fprintf(stderr, "usage: itch_leadlag <store>[,<store>..] [A:B[:-1],..]\n");
         return 2;

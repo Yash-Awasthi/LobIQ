@@ -1,9 +1,13 @@
 # Toolchain + vcpkg dependencies only, so the sources can be mounted and rebuilt incrementally.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 ARG VCPKG_COMMIT=001713e802f5cf619a64461b918161be6a0634f0
+# lld and mold are here so scripts/link_time.sh can be reproduced instead of quoted: relinking the 32
+# executables takes 245 ms with lld against bfd's 835 ms. That is 0.6 s of a 100 s build, so the tree
+# keeps bfd as its default and the number lives in docs/results/link-time.tsv. ccache is for the build
+# speed item: the image ships it warm-enabled, and scripts/ccache_report.sh shows the hit rate.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       g++ cmake ninja-build git curl zip unzip tar pkg-config ca-certificates libssl-dev \
-      linux-libc-dev python3 valgrind \
+      linux-libc-dev python3 valgrind lld mold ccache \
     && rm -rf /var/lib/apt/lists/*
 ENV VCPKG_ROOT=/opt/vcpkg
 RUN git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT" \

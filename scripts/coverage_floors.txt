@@ -1,0 +1,18 @@
+# Line-coverage floors per module, measured by scripts/coverage.sh --write.
+# Rule: raise a floor when the measurement rises; lower one only with --allow-lower and a
+# reason in the commit, because a floor that can slide quietly protects nothing.
+# format: module<TAB>floor_percent
+backtest	94.0
+book	96.0
+core	92.0
+data	83.3
+engine	95.6
+exec	96.8
+feed	88.6
+net	74.6
+options	94.0
+pm	91.4
+report	96.5
+sources	96.4
+strategy	95.7
+surveil	84.3

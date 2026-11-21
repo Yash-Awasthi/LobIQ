@@ -11,13 +11,21 @@ add_executable(lobiq_tests endian_test.cpp itch_test.cpp store_test.cpp gzip_tes
                          arb_test.cpp engine_test.cpp session_test.cpp pm_decoder_test.cpp
                          exec_test.cpp ledger_test.cpp risk_test.cpp oms_test.cpp config_test.cpp arb_exec_test.cpp
                          sim_venue_test.cpp report_test.cpp quoter_test.cpp pool_test.cpp microstructure_test.cpp parallel_test.cpp surveil_test.cpp bestex_test.cpp markov_test.cpp mlofi_test.cpp lobster_test.cpp realism_test.cpp
-                         garch_test.cpp hawkes_mv_test.cpp regime_test.cpp conformal_test.cpp overfit_test.cpp options_test.cpp symreg_test.cpp execution_test.cpp budget_test.cpp text_test.cpp ${LOBIQ_STRATEGY_SOURCES} ${LOBIQ_QUOTER_SOURCES})
-target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data GTest::gtest_main rapidcheck
+                         garch_test.cpp hawkes_mv_test.cpp regime_test.cpp conformal_test.cpp overfit_test.cpp options_test.cpp symreg_test.cpp execution_test.cpp budget_test.cpp text_test.cpp error_test.cpp)
+target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data lobiq_strategies lobiq_quoters
+                                        GTest::gtest_main rapidcheck
                                         zstd::libzstd OpenSSL::SSL OpenSSL::Crypto)
 target_compile_definitions(lobiq_tests PRIVATE LOBIQ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 gtest_discover_tests(lobiq_tests)
 # RapidCheck instantiates the deprecated std::aligned_storage in user translation units.
 set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
+
+# The book update path has to survive being compiled without exceptions: with -fno-exceptions a throw in
+# inline code is a build error, so this target is a proof and not a smoke test.
+add_executable(no_throw_test no_throw_test.cpp)
+target_link_libraries(no_throw_test PRIVATE lobiq_core)
+target_compile_options(no_throw_test PRIVATE -fno-exceptions)
+add_test(NAME Book.NoThrowPath COMMAND no_throw_test)
 
 # Sanitizer runtimes define their own operator new, which the counting allocator replaces.
 if(NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize")
@@ -64,4 +72,6 @@ set_tests_properties(Repo.LineEndings PROPERTIES TIMEOUT 60)
 # The same argument for counts: README and STATUS carry a block that scripts/repo_facts.sh writes, and
 # this is what makes a hand-edited number a red test rather than a review note.
 add_test(NAME Repo.Facts COMMAND ${PROJECT_SOURCE_DIR}/scripts/repo_facts.sh --build ${CMAKE_BINARY_DIR} --check)
-set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120)
+# 77 is `not a git checkout`: the facts are counted over `git ls-files` and an exported tree cannot check
+# them, which is a skip rather than a failure.
+set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)

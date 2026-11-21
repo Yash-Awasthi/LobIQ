@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "feed/itch.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -19,7 +20,10 @@ constexpr std::size_t kChunk = 1 << 20;
 
 }  // namespace
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: itch_count < stream";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc > 1) return std::fprintf(stderr, "usage: itch_count < stream\n"), 2;
     using namespace lobiq::itch;
     std::array<unsigned long long, 256> counts{};

@@ -1,0 +1,3 @@
+# The recorded vcpkg baseline (scripts/vcpkg_baseline.sh). Columns:
+# date<TAB>builtin-baseline<TAB>dependency set<TAB>note
+2026-11-25	001713e802f5cf619a64461b918161be6a0634f0	benchmark gtest lz4 rapidcheck zlib-ng zstd	the baseline the tree already had; this record starts the quarterly clock

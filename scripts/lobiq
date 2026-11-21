@@ -98,13 +98,19 @@ Other:
   lobiq studio [--port N]          web UI on localhost: run all of the above, leaderboard, book viewer
   lobiq gate [--check]             every tool on one bounded workload: instructions per run, the tool's
                                    own digest where it prints one, and a published ns/event. --check
-                                   compares with docs/results/gate.tsv and fails ±3%; --write re-baselines
+                                   compares with docs/results/gate.tsv and fails ±1%; --write re-baselines.
+                                   --noise re-measures five times and fails on a 2% IQR
   lobiq today [DAY] [--days N]     the newest day Nasdaq has published, fetched and replayed end to end
                                    into reports/today-DATE/ (index.html, summary.csv, log.txt). DAY
                                    defaults to the newest day on the server, probed by HEAD request
   lobiq findings [--check]         the ledger: every number the repository asserts, with the command
                                    that produces it and the commit where it was true; --check re-runs
                                    the synthetic-day rows and fails when one stops reproducing
+  lobiq crossday [--data DIR]      every stored day in one table, with the mean and a 95% bootstrap
+                                   interval over days; it reads chunk indexes, so nothing replays
+  lobiq manifest [--check]         the stored days' manifest: sha256 per file, and each day's symbols,
+                                   messages and date; --check (default) re-hashes and fails on a
+                                   changed, missing or extra file; --write records the days now on disk
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -360,6 +366,14 @@ gate)
 
 findings)
     exec "$root/scripts/findings.sh" "${1:---print}"
+    ;;
+
+crossday)
+    LOBIQ_DATA=$data exec "$root/scripts/cross_day.sh" "$@"
+    ;;
+
+manifest)
+    LOBIQ_DATA=$data exec "$root/scripts/manifest.sh" "$@"
     ;;
 
 today)

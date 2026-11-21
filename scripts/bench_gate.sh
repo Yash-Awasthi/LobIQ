@@ -6,15 +6,23 @@
 # tool's own digest where it prints one (book_replay's BBO hash per symbol), so a change that keeps the
 # count identical but alters behaviour still fails.
 #
-# Usage: bench_gate.sh [BUILD_DIR] [--write|--check]     (release preset; LIMIT_PCT=3 by default)
+# Usage: bench_gate.sh [BUILD_DIR] [--write|--check|--noise]   (release preset; LIMIT_PCT=1 by default)
 #   --write  rewrite docs/results/gate.tsv (the baseline) and docs/results/gate.md (the table)
 #   --check  re-measure and fail if any row moved more than LIMIT_PCT or its digest changed
+#   --noise  measure every row RUNS times (default 5) and fail when the interquartile range of a row's
+#            instruction counts is wider than IQR_LIMIT % (2): a gate whose own repeatability is worse
+#            than its threshold cannot gate anything. Weekly job: .github/workflows/perf-weekly.yml
 # CI runs --check in the perf-gate job.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build=${1:-build/release}
 mode=${2:---check}
-limit=${LIMIT_PCT:-3}
+limit=${LIMIT_PCT:-1}
+case $mode in
+    --write | --check | --noise) ;;
+    *) echo "bench_gate: unknown mode $mode (try --write, --check or --noise)" >&2; exit 2 ;;
+esac
+# The modes are checked above, so a typo cannot silently become a --check.
 base=docs/results/gate.tsv
 doc=docs/results/gate.md
 [ -x "$build/apps/book_replay" ] || { echo "bench_gate: no tools in $build (build the release preset)" >&2; exit 2; }
@@ -162,6 +170,56 @@ run_all() {  # writes name<TAB>instr<TAB>events<TAB>hash to $1 and the table to 
     printf '\n%d rows, one thread, bounded inputs.\n' "$count" >>"$table"
 }
 
+noise_all() {  # every row RUNS times: is this gate quieter than its own threshold?
+    local name cmd i n med iqr digest_bad=0 count=0 fail=0
+    printf '| workload | runs | instructions (median) | IQR | digest |\n|---|---|---|---|---|\n'
+    while IFS=$'\t' read -u 3 -r name cmd; do
+        [ -n "$name" ] || continue
+        cmd=${cmd%$'\r'}
+        local counts=() hashes=()
+        for i in $(seq "${RUNS:-5}"); do
+            prep "$name"
+            # shellcheck disable=SC2086
+            measure "$name" $cmd
+            counts+=("$instr")
+            hashes+=("${hash:--}")
+        done
+        # Quartiles by nearest rank on the sorted counts: with five runs, Q1 is the 2nd and Q3 the 4th,
+        # so one outlier cannot move either. IQR as a percentage of the median is the gate's own noise.
+        read -r med iqr < <(printf '%s\n' "${counts[@]}" | sort -n | awk '
+            { a[NR] = $1 }
+            END {
+                n = NR
+                med = (n % 2) ? a[(n + 1) / 2] : (a[n / 2] + a[n / 2 + 1]) / 2
+                k = int((n + 1) / 4); if (k < 1) k = 1
+                q1 = a[k]
+                q3 = a[n + 1 - k]
+                printf "%.0f %.2f\n", med, (med > 0) ? (q3 - q1) * 100 / med : 0
+            }')
+        local digest=ok
+        for i in "${hashes[@]:1}"; do [ "$i" = "${hashes[0]}" ] || digest=CHANGED; done
+        [ "$digest" = ok ] || digest_bad=1
+        if awk -v v="$iqr" -v l="${IQR_LIMIT:-2}" 'BEGIN { exit !(v > l) }'; then fail=1; digest="$digest; NOISY"; fi
+        printf '| %s | %s | %s | %.2f%% | %s |\n' "$name" "${RUNS:-5}" "$(thousands "$med")" "$iqr" "$digest"
+        count=$((count + 1))
+    done 3< <(ops)
+    printf '\n%s rows, %s runs each, one thread. Fail above a %s %% interquartile range or a digest that\n' \
+        "$count" "${RUNS:-5}" "${IQR_LIMIT:-2}"
+    printf 'moves between runs.\n'
+    if [ "$fail" != 0 ]; then
+        echo "bench_gate: this machine's own noise is wider than the gate's threshold: no row above can be" >&2
+        echo "gated there. Move the measurement to a quieter box (turbo off, pinned core) or state the noise." >&2
+        return 1
+    fi
+    [ "$digest_bad" = 0 ] || { echo "bench_gate: a digest changed between runs of one row" >&2; return 1; }
+    return 0
+}
+
+if [ "$mode" = --noise ]; then
+    noise_all && echo "bench_gate: every row reproduced within a ${IQR_LIMIT:-2}% IQR over ${RUNS:-5} runs"
+    exit $?
+fi
+
 run_all "$tmp/measured.tsv" "$tmp/table.md"
 
 if [ "$mode" = --write ]; then
@@ -173,10 +231,13 @@ Every tool on one bounded workload, two columns with two different guarantees.
 
 **instructions** — cachegrind counts retired instructions, which do not depend on the machine,
 the governor or the neighbour processes. This is the column CI gates: `scripts/bench_gate.sh
---check` fails when a row moves more than ±3 % or its digest changes, and it is the only column
-stored in `gate.tsv`.
+--check` fails when a row moves more than the tolerance below or its digest changes, and it is the
+only column stored in `gate.tsv`.
 
 HEADER
+        printf 'Tolerance: **±%s %% per row**, and every digest unchanged. The gate is checked for its own\n' "$limit"
+        printf 'repeatability separately (`--noise`, %s runs per row, fail above a %s %% IQR).\n\n' \
+            "${RUNS:-5}" "${IQR_LIMIT:-2}"
         printf '**ns/event** — wall clock over events, median of %s runs, on the machine named below.\n' "${RUNS:-3}"
         cat <<'HEADER2'
 Published, **never gated**: it is not in `gate.tsv`, so no check can read it, and on a shared

@@ -26,6 +26,7 @@
 #include <string_view>
 
 #include "net/ws_frames.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::net {
 
@@ -71,7 +72,7 @@ class TlsConn {
         addrinfo hints{}, *res = nullptr;
         hints.ai_socktype = SOCK_STREAM;
         if (const int rc = ::getaddrinfo(host.c_str(), port.c_str(), &hints, &res); rc != 0)
-            throw std::runtime_error("resolve " + host + ": " + ::gai_strerror(rc));
+            throw lobiq::Error(lobiq::Layer::Net, "resolve " + host + ": " + ::gai_strerror(rc));
         std::unique_ptr<addrinfo, decltype(&::freeaddrinfo)> guard(res, ::freeaddrinfo);
         for (const addrinfo* a = res; a; a = a->ai_next) {
             fd_ = ::socket(a->ai_family, a->ai_socktype, a->ai_protocol);
@@ -83,24 +84,24 @@ class TlsConn {
             ::close(fd_);
             fd_ = -1;
         }
-        if (fd_ < 0) throw std::runtime_error("connect " + host + ":" + port + " failed");
+        if (fd_ < 0) throw lobiq::Error(lobiq::Layer::Net, "connect " + host + ":" + port + " failed");
         const int one = 1;
         ::setsockopt(fd_, IPPROTO_TCP, TCP_NODELAY, &one, sizeof one);
 
         ctx_ = SSL_CTX_new(TLS_client_method());
-        if (!ctx_) throw std::runtime_error("SSL_CTX_new");
+        if (!ctx_) throw lobiq::Error(lobiq::Layer::Net, "SSL_CTX_new");
         SSL_CTX_set_min_proto_version(ctx_, TLS1_2_VERSION);
         SSL_CTX_set_default_verify_paths(ctx_);
         SSL_CTX_set_verify(ctx_, SSL_VERIFY_PEER, nullptr);
         ssl_ = SSL_new(ctx_);
         enable_rx_timestamps(fd_);
         BIO* bio = BIO_new(stamped_socket());  // reads go through recvmsg to keep the kernel time
-        if (!bio) throw std::runtime_error("BIO_new");
+        if (!bio) throw lobiq::Error(lobiq::Layer::Net, "BIO_new");
         BIO_set_data(bio, this);
         SSL_set_bio(ssl_, bio, bio);
         SSL_set_tlsext_host_name(ssl_, host.c_str());
         SSL_set1_host(ssl_, host.c_str());
-        if (SSL_connect(ssl_) != 1) throw std::runtime_error("tls handshake with " + host + ": " + last_error());
+        if (SSL_connect(ssl_) != 1) throw lobiq::Error(lobiq::Layer::Net, "tls handshake with " + host + ": " + last_error());
     }
 
     // Kernel receive time of the newest bytes read from the socket, 0 before any. Decrypted data
@@ -113,13 +114,13 @@ class TlsConn {
         if (r > 0) return static_cast<std::size_t>(r);
         const int e = SSL_get_error(ssl_, r);
         if (e == SSL_ERROR_ZERO_RETURN) return 0;
-        throw std::runtime_error("tls read: " + last_error());
+        throw lobiq::Error(lobiq::Layer::Net, "tls read: " + last_error());
     }
 
     void write_all(std::string_view s) {
         while (!s.empty()) {
             const int w = SSL_write(ssl_, s.data(), static_cast<int>(s.size()));
-            if (w <= 0) throw std::runtime_error("tls write: " + last_error());
+            if (w <= 0) throw lobiq::Error(lobiq::Layer::Net, "tls write: " + last_error());
             s.remove_prefix(static_cast<std::size_t>(w));
         }
     }
@@ -129,7 +130,7 @@ class TlsConn {
         if (SSL_pending(ssl_) > 0) return true;
         pollfd p{fd_, POLLIN, 0};
         const int r = ::poll(&p, 1, timeout_ms);
-        if (r < 0 && errno != EINTR) throw std::runtime_error("poll failed");
+        if (r < 0 && errno != EINTR) throw lobiq::Error(lobiq::Layer::Net, "poll failed");
         return r > 0;
     }
 
@@ -211,11 +212,11 @@ inline std::string decode_chunked(const std::string& raw) {
     std::size_t i = 0;
     for (;;) {
         const std::size_t nl = raw.find("\r\n", i);
-        if (nl == std::string::npos) throw std::runtime_error("http: bad chunk header");
+        if (nl == std::string::npos) throw lobiq::Error(lobiq::Layer::Net, "http: bad chunk header");
         const std::size_t len = std::stoul(raw.substr(i, nl - i), nullptr, 16);
         i = nl + 2;
         if (len == 0) return out;
-        if (i + len > raw.size()) throw std::runtime_error("http: truncated chunk");
+        if (i + len > raw.size()) throw lobiq::Error(lobiq::Layer::Net, "http: truncated chunk");
         out.append(raw, i, len);
         i += len + 2;
     }
@@ -234,10 +235,10 @@ inline std::string http_get(const std::string& host, const std::string& path) {
     char buf[16384];
     while (const std::size_t n = c.read(buf, sizeof buf)) raw.append(buf, n);
     const std::size_t split = raw.find("\r\n\r\n");
-    if (split == std::string::npos) throw std::runtime_error("http: no header block");
+    if (split == std::string::npos) throw lobiq::Error(lobiq::Layer::Net, "http: no header block");
     const std::string head = raw.substr(0, split + 2);
     if (head.compare(0, 9, "HTTP/1.1 ") != 0 || head.compare(9, 3, "200") != 0)
-        throw std::runtime_error("http: " + head.substr(0, head.find("\r\n")));
+        throw lobiq::Error(lobiq::Layer::Net, "http: " + head.substr(0, head.find("\r\n")));
     std::string body = raw.substr(split + 4);
     if (detail::lower(detail::header_value(head, "Transfer-Encoding")).find("chunked") != std::string::npos)
         body = detail::decode_chunked(body);
@@ -253,7 +254,7 @@ class WsClient {
         conn_.connect(host, "443");
         std::array<std::uint8_t, 16> nonce{};
         if (::getrandom(nonce.data(), nonce.size(), 0) != static_cast<ssize_t>(nonce.size()))
-            throw std::runtime_error("getrandom failed");
+            throw lobiq::Error(lobiq::Layer::Net, "getrandom failed");
         const std::string key = base64(nonce.data(), nonce.size());
         conn_.write_all("GET " + path + " HTTP/1.1\r\nHost: " + host +
                         "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key +
@@ -261,19 +262,19 @@ class WsClient {
         std::string head;
         char c;
         while (head.size() < 8192 && (head.size() < 4 || head.compare(head.size() - 4, 4, "\r\n\r\n") != 0)) {
-            if (conn_.read(&c, 1) == 0) throw std::runtime_error("ws: closed during handshake");
+            if (conn_.read(&c, 1) == 0) throw lobiq::Error(lobiq::Layer::Net, "ws: closed during handshake");
             head += c;
         }
-        if (head.compare(9, 3, "101") != 0) throw std::runtime_error("ws: " + head.substr(0, head.find("\r\n")));
+        if (head.compare(9, 3, "101") != 0) throw lobiq::Error(lobiq::Layer::Net, "ws: " + head.substr(0, head.find("\r\n")));
         if (detail::header_value(head, "Sec-WebSocket-Accept") != ws_accept_key(key))
-            throw std::runtime_error("ws: bad Sec-WebSocket-Accept");
+            throw lobiq::Error(lobiq::Layer::Net, "ws: bad Sec-WebSocket-Accept");
     }
 
     void send_text(std::string_view s) { send(kText, s); }
     void send(int op, std::string_view s) {
         std::array<std::uint8_t, 4> mask{};
         if (::getrandom(mask.data(), mask.size(), 0) != static_cast<ssize_t>(mask.size()))
-            throw std::runtime_error("getrandom failed");
+            throw lobiq::Error(lobiq::Layer::Net, "getrandom failed");
         conn_.write_all(ws_client_frame(op, s, mask));
     }
 

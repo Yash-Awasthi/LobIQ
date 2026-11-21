@@ -12,6 +12,7 @@
 
 #include "core/philox.hpp"
 #include "sources/itch_out.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::sources {
 
@@ -34,7 +35,7 @@ class QueueReactive {
         if (p_.L.size() != cells || p_.C.size() != cells || p_.M.size() != cells ||
             p_.init.size() != cells || p_.p_ref % p_.tick != p_.tick / 2 ||
             p_.p_ref <= static_cast<std::uint32_t>(p_.K + 1) * p_.tick)
-            throw std::invalid_argument("QrParams: table sizes or reference price");
+            throw lobiq::Error(lobiq::Layer::Sources, "QrParams: table sizes or reference price");
         for (auto& side : q_) side.assign(static_cast<std::size_t>(p_.K), {});
     }
 

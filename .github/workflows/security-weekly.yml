@@ -1,0 +1,55 @@
+name: security-weekly
+
+# The supply chain, once a week: what is in the image, what is in the Python, and whether anybody has
+# looked at it lately.
+#
+# scripts/deps_scan.sh fails on a HIGH/CRITICAL finding that is not allowlisted, on an allowlist row
+# past its expiry, and on a row that has outlived its finding. The first scan of the runtime image found
+# 164 findings, all of them in linux-libc-dev — kernel headers, which are build-time text and ship no
+# code — so the gate is two allowlist rows with a reason and a date rather than a broken build.
+#
+# Weekly because a new CVE in a package nobody touched this week is not a reason to block a pull
+# request, and because the answer only changes when the base image or the advisory database does.
+
+on:
+  schedule:
+    - cron: '34 5 * * 1'  # Mondays, 05:34 UTC, before the quieter mid-week runs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-weekly
+  cancel-in-progress: false
+
+jobs:
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-security-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-security-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - name: install trivy
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh |
+            sudo sh -s -- -b /usr/local/bin
+      - name: install pip-audit
+        run: python3 -m pip install --user pip-audit
+      - name: build the runtime image
+        run: docker build -t lobiq:ci .
+      - name: no finding without a decision
+        run: scripts/deps_scan.sh --image lobiq:ci | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: no secret in the tree or in the history
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_linux_x64.tar.gz |
+            sudo tar -xz -C /usr/local/bin gitleaks
+          gitleaks detect --no-banner --redact --config .gitleaks.toml

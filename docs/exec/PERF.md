@@ -2,6 +2,42 @@
 
 Machine and conditions: HW.md. Each entry: id, what, before -> after, command or file, commit.
 
+## Which numbers are gated, and how stable each one is (2026-11-24)
+
+Five measurement commands compare against a threshold; two publish and do not compare. The
+distinction is the point: a retired-instruction count reproduces to 1e-5, a wall clock on a shared box
+does not reproduce to 1e-1, and a threshold on the second one fails for reasons nobody can act on.
+Three more gates compare a budget rather than a number: how many warnings, how many clang-tidy
+findings, and how much of the compile each tool is. Their thresholds come from the spread measured on
+this box, not from a round figure.
+
+| Gate | Measures | Threshold | Runs | Where | Cost |
+|---|---|---|---|---|---|
+| `scripts/bench_gate.sh --check` | retired instructions per tool run (cachegrind, `--cache-sim=no`) and each tool's own digest | ±1 % per row, digest must not change | every PR (`perf-gate`), `scripts/verify.sh`, `make gate` | 4 min, one thread |
+| `scripts/perf_gate.sh <base> <head>` | the same ten hot paths, base worktree against head | ±1 % | every PR | 13 min |
+| `scripts/bench_gate.sh --noise` | the same ten rows, five runs each | interquartile range ≤ 2 % of the median | weekly (`perf-weekly.yml`), `make noise` | 30 min |
+| `docs/results/gate.md` ns/event | wall clock per event, median of N runs | **not gated** — published with the machine that produced it | with every `--write` | included above |
+| `scripts/bench_max.sh` | peak throughput, turbo on | **not gated** — power and thermal limited | bare metal, by hand | an hour |
+| `scripts/warnings.sh --check` | warnings per file under `-Wconversion -Wsign-conversion -Wshadow` | a file may not gain, a new file starts at 0 | every PR (`warnings`) | 4 min, full build |
+| `scripts/tidy.sh --check` | clang-tidy findings per file | a file may not gain, a new file starts at 0 | every PR on changed units (`tidy`), weekly on all 34 | 1 min changed, 4 min all |
+| `scripts/build_time.sh --check` | each tool's share of the whole compile | +15 % share, tools below 3 % printed only | weekly (`perf-weekly.yml`) | 4 builds |
+
+Measured here (container on WSL2, GCC 13.3, one thread, 2026-11-24):
+
+- The instruction gate's own repeatability, `--noise` over five runs of all ten rows: IQR **0.00 %** on
+  nine rows and **0.02 %** on `pm_live:replay` (the one row whose count moves at all, by ~0.04 %
+  between sessions). The 1 % threshold is therefore about 25x the widest movement observed, where the
+  previous 3 % was about 14x.
+- The timed column is not a gate for a measured reason: three runs of `book_replay:tick` on this one
+  box spanned 223.7-942.8 ns/event (+126 %). It is in `gate.md` with the governor, turbo and THP state
+  printed beside it, and it is absent from `gate.tsv` so no `--check` can read it.
+- Turbo-off is a bare-metal requirement. A container has no `intel_pstate`, so the generated header
+  says `turbo unknown` rather than claiming a condition it did not meet.
+
+Rule: a threshold on a number that moves by more than half of itself is a flake generator. Re-baseline
+with `scripts/bench_gate.sh <build> --write` only with the change, its reason and the before/after in
+the same commit, and expect the guard to hold at ±1 % for every other row.
+
 ## Build (2026-10-10)
 
 - P1 Clean build, ccache off, 20 jobs: release 36.1 s -> 32.6 s; native (LTO) 25.6 s -> 23.7 s (d16c31c).
@@ -47,3 +83,202 @@ Conditions: HW.md H1-H12 (turbo off, CPU 4, no isolation yet). Counters per even
 - R21 Prediction-market parse tail. After R20 the p99 was still 2 us: market listings (`new_market`, 1.7% of messages, about 4 KB each) carry escaped text in fields the engine never reads, and any backslash sent the whole message to the tape parser (35k instructions each). Skipped strings may now hold escapes, checked by the tape's own rules (`JsonTape::valid_escapes`), so both paths still accept exactly the same input (property tests and `tape_fuzz` seeded with listings); the escape check jumps between backslashes instead of walking every byte. Listing decode 106.7M -> 30.9M instructions over the sample's 3,036 listings. Timed as R20 (CPU 4, turbo on, five interleaved replays of 20261009T160027Z, medians): parse p50 / p99 / p99.9 155 / 1,818 / 4,064 -> 157 / 691 / 3,978 ns, engine unchanged, decision hash identical. The p99.9 is book snapshots.
 - R22 Book snapshot levels. With listings fixed (R21) the parse p99.9 is book snapshots: about 80 levels each, every one a two-key object through the general path at about 700 instructions. Levels now take the same literal-key fast path as price changes (all 44,488 levels in the sample are `{"price":..,"size":..}`), checked against the tape by a new property test. Snapshot decode 31.1M -> 20.7M instructions over the sample's 468 snapshots. Timed as R20: parse p50 / p99 / p99.9 156 / 682 / 3,921 -> 155 / 677 / 2,859 ns, engine unchanged, decision hash identical.
 - R23 Replay digest. `book_replay` hashed every BBO change byte by byte with FNV-1a, one dependent multiply per byte: 19% of its instructions on the synthetic day. The digest now mixes a word at a time: instructions 204.6M -> 169.5M, full day S121025 on one thread (CPU 5, untuned, three interleaved runs) 34.9 -> 31.8 s. Every column but `bbo_hash` is identical on all eight days, 0 check failures; `bbo_hash` values from earlier builds are not comparable (new baselines in `~/data/results/replay-2026-10-13`).
+
+## Coverage (2026-11-24)
+
+Measured by `scripts/coverage.sh --write`: Debug, `--coverage -O0`, gcovr 7.0, the full suite green
+under instrumentation (438 cases plus the studio). Lines, not branches — branch counts from gcov are
+untrustworthy on the hottest templated loops (gcc bug 68080 reports negative taken counts in
+`src/book/`), which is why gcovr runs with `--gcov-ignore-parse-errors`.
+
+| module | lines | covered | percent | floor |
+|---|---|---|---|---|
+| repo | 8,820 | 8,226 | 93.3% | — |
+| backtest | 960 | 917 | 95.5% | 94.0 |
+| book | 930 | 907 | 97.5% | 96.0 |
+| core | 464 | 434 | 93.5% | 92.0 |
+| data | 507 | 430 | 84.8% | 83.3 |
+| engine | 312 | 303 | 97.1% | 95.6 |
+| exec | 1,058 | 1,040 | 98.3% | 96.8 |
+| feed | 162 | 146 | 90.1% | 88.6 |
+| net | 774 | 586 | 76.1% | 74.6 |
+| options | 199 | 190 | 95.5% | 94.0 |
+| pm | 1,617 | 1,503 | 92.9% | 91.4 |
+| report | 101 | 99 | 98.0% | 96.5 |
+| sources | 237 | 232 | 97.9% | 96.4 |
+| strategy | 1,316 | 1,279 | 97.2% | 95.7 |
+| surveil | 183 | 157 | 85.8% | 84.3 |
+
+The floors are the measurement minus one and a half points, which is roughly the spread between gcov
+versions and compilers; `scripts/coverage_floors.txt` holds them and `--check` runs in CI.
+
+Two modules are honestly low rather than overlooked. `net/` is websocket framing and socket
+lifecycles, where the interesting states are timeouts, half-closes and reconnects — the tests drive
+the framing and the happy path, and the states need a peer that misbehaves. `data/` is file parsing,
+and its uncovered lines are the corrupt-input branches: a truncated lz4 frame, a session file whose
+last line is half written, a store index naming a day that is not there. Raising either means writing
+those peers and fixtures, not adding assertions to code that is already exercised.
+
+## Compile time (2026-11-24)
+
+`scripts/build_time.sh` reads ninja's own log, so the number is what the build did rather than what a
+timer wrapped around it: per tool, the sum of its translation units plus its link. The whole release
+build is 32 tools and 97–166 s wall on the 20-core dev container; two tools carry a third of it,
+because they link the strategy library and every feature it pulls in.
+
+| tool | s | share of the build |
+|---|---|---|
+| itch_backtest | 193.1 | 24.7 % |
+| itch_latency | 186.5 | 23.8 % |
+| pm_live | 51.4 | 6.6 % |
+| pm_exec | 50.4 | 6.4 % |
+| pm_arb | 26.0 | 3.3 % |
+
+The absolute seconds are not a gate and could not be one: two clean builds of the same tree, back to
+back in the same container, came out 98 s and 166 s, and a small tool's share moved 60 % between them.
+So the check uses each tool's share of the whole compile (a busy machine moves every tool, so the share
+mostly cancels), the minimum of three builds, and a 3 % floor below which the noise was 17–21 % for an
+unchanged tree. That passes on an unchanged tree and fails when the recorded shares are scaled to 60 %.
+The baseline it was measured against is `docs/results/build-time.tsv`; CI measures the base branch
+rather than trusting a file, because compile time is a property of the machine as much as of the code.
+
+## Profile-guided optimisation: measured, and not adopted (2026-11-25)
+
+`scripts/pgo.sh` has run a `pgo-gen` → train → `pgo-use` build end to end for a long time, and the plan
+asked for `pgo-use` to become the default release path once the gain was recorded. The gain, measured
+per tool on ten concatenated synthetic days (3.76 M messages) with five samples of ten runs each, is
+nothing — and on the two longest-running tools the profiled build is slower:
+
+| tool | release | native + LTO | pgo-use | pgo vs native | release spread |
+|---|---|---|---|---|---|
+| book_replay tick | 2799 ms | 2773 ms | 2888 ms | +4.1 % | 13 % |
+| book_study replay-sym | 4792 ms | 4855 ms | 4985 ms | +2.7 % | 12 % |
+| itch_backtest | 499 ms | 506 ms | 496 ms | -2.0 % | 3 % |
+| itch_study | 3825 ms | 3795 ms | 4151 ms | +9.4 % | 11 % |
+| checkpoint | 2286 ms | 2222 ms | 2207 ms | -0.7 % | 24 % |
+
+Three builds are measured because "PGO" and "-march=native plus LTO" are two changes: `release` is
+portable, `native` adds the flags, `pgo-use` adds a profile recorded by a training run of the same
+tools on the same store (71 `.gcda` files, and the resulting binary is not byte-identical to the native
+one, so the profile was used). The pgo-use column is the one the plan asked about, and it does not beat
+the native build it contains on any tool outside the noise of its own measurement.
+
+So the container keeps `release` as its default path. The presets stay, `docs/results/pgo-gain.tsv`
+records the numbers with their spread, and `scripts/pgo_gain.sh --check` runs in the weekly performance
+workflow: if a compiler upgrade makes the profile pay, the record is where it will show. The honest
+summary is that these workloads are I/O- and memory-bound enough that better branch layout buys
+nothing measurable, and a 4 % slower binary shipped as the default would be a loss dressed as an
+optimisation.
+
+## Linkers (2026-11-25)
+
+Relinking all 32 executables, minimum of three relink-only passes (objects cached, executables deleted,
+nothing compiled): bfd 835 ms, lld 18.1.3 245 ms, mold 2.30.0 285 ms. lld is 71 % faster than the
+default and 0.6 s of a 100–150 s build, which is inside the noise `scripts/build_time.sh` measures and
+therefore not a default worth changing. Both are in the dev image so the comparison can be reproduced
+rather than quoted; `docs/results/link-time.tsv` is the record and `scripts/link_time.sh --check` keeps
+it recent.
+
+## ccache: 178 s cold, 2 s warm (2026-11-25)
+
+`scripts/ccache_times.sh` deletes the build directory twice: once with the cache cleared (a full compile
+of the 32 tools, 178 s and 350 misses), then again with the cache intact (128 hits, 0 misses, 2 s — the
+objects are copied, nothing is compiled). The CI build matrix installs ccache, caches `~/.ccache` keyed
+on the compiler and the sources, and configures with `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache`; a pull
+request that touches one header reuses every translation unit it did not change. The dev image has
+ccache in it for the same reason, and `docs/results/ccache.tsv` is the record.
+
+## The strategy archive, and why the test suite is still one binary (2026-11-25)
+
+Two changes were tried together and only one survived measurement.
+
+The survivor: the ten files under `strategies/` (and the quoter files under `strategies/pm/`) are now an
+OBJECT library, `lobiq_strategies`, instead of being compiled into every target that registers a
+strategy. The tree went from 167 ninja edges to 153, and the strategy files are compiled 10 times
+instead of 30 — `itch_backtest`, `itch_latency` and the test binary each used to build their own copy of
+the same code. OBJECT rather than STATIC on purpose: strategies register themselves from a static
+initialiser, and a static archive drops every object nobody references, which at link time is every
+strategy. The first attempt was STATIC and three `Registry.*` tests segfaulted on an empty registry.
+
+The casualty: splitting the test binary into five (`core`, `book`, `exec`, `pm`, `research`) so a change
+rebuilds only its own area. It was built, it kept all 441 case names, and it passed — and it made
+incremental builds *slower*, because the headers here are cross-cutting. Touching `src/pm/session.hpp`
+cost 10 build steps with one binary and 11 with five; touching `src/exec/oms.hpp` cost 17 and 19. The
+extra steps are the four additional links against the same archives. So the suite stays one binary and
+the plan's item is closed with that measurement rather than with the change it asked for.
+
+The compile-time shares in the table above do not move: `itch_backtest` 24.7 % → 24.6 % and `itch_latency`
+23.8 % → 24.3 %, because those two are dominated by their own translation units, not by the strategy
+copies. The strategy saving shows up in the edge count and in the 20-odd seconds of CPU that used to be
+spent compiling the same ten files twice more.
+
+### Where the front end spends its time, and why pruning includes did not help (2026-11-25)
+
+`-ftime-trace` (clang 18, same flags as the build) on the five slowest translation units, self time per
+header:
+
+| header | pm_exec | pm_live | itch_alpha | pm_arb | itch_regime |
+|---|---|---|---|---|---|
+| `<filesystem>` | 1.0 s | 0.6 s | 1.0 s | 0.9 s | 1.1 s |
+| `apps/pm_app.hpp` | 2.9 s | 4.7 s | — | — | — |
+| `<chrono>` | 0.5 s | 1.3 s | — | — | — |
+| `<cmath>` | 1.0 s | 1.1 s | — | — | — |
+| `<sstream>` | — | 0.8 s | 0.3 s | — | 0.4 s |
+| `src/pm/session.hpp` | — | — | — | 1.5 s | — |
+
+`scripts/include_audit.sh` then looked for heavy standard headers included by a first-party header and
+used by nothing in it: five, in four files — `<fstream>` and `<sstream>` in `apps/pm_app.hpp`,
+`<fstream>` in `src/data/store.hpp` (which thirty-two translation units include), `<cmath>` in
+`src/pm/quoter.hpp`, `<algorithm>` in `src/strategy/multi_features.hpp`. All five were removed, the
+`.cpp` files that genuinely used them got their own include, and the five slowest translation units were
+re-timed (`scripts/tu_time.sh`, ccache disabled, median of three):
+
+| unit | before | after |
+|---|---|---|
+| pm_exec.cpp | 20.6 s | 20.7 s |
+| pm_live.cpp | 18.5 s | 19.9 s |
+| itch_alpha.cpp | 10.1 s | 8.7 s |
+| pm_arb.cpp | 11.7 s | 11.3 s |
+| itch_regime.cpp | 6.8 s | 6.7 s |
+
+Nothing, inside the noise of a 20-core container. The pruning was still right — an unused include is a
+promise to every future includer — but the time is not in unused headers. It is in `apps/pm_app.hpp`,
+which costs 4.7 s of self time in pm_live and 2.9 s in pm_exec because it is a 1,500-line header with the
+whole live loop inline, and in `<filesystem>`, which those units genuinely use. Splitting `pm_app.hpp` is
+the fix with a number behind it; it is the next phase's work, not a one-line change, and this item is
+closed with the measurement that says so.
+
+### The ten largest headers per layer, and the one split that paid (2026-11-25)
+
+`scripts/header_sizes.sh` ranks a header by lines × translation units that include it, with the includer
+count taken from ninja's own dependency database rather than a grep for `#include`. Line count alone puts
+`src/pm/msg.hpp` (725 lines, 11 units) and `src/backtest/backtest.hpp` (439 lines, 11 units) at the top;
+the product says the same thing but also why: `src/pm/book.hpp` is only 169 lines and reaches 18 units, so
+it is a third of the cost of `backtest.hpp`.
+
+The record is `docs/results/header-sizes.tsv` (`--write "note"`, `--check` fails when it is older than 180
+days). The three splits the plan asked for were considered on the same rule — a split has to leave a
+consumer that no longer needs the expensive part:
+
+**Done — `src/pm/msg.hpp` (725 lines, 11 units).** The decoder is the bulk; the event shapes
+(`parse_size`, `Level`, `Change`, `Event`) and the dense token index are what most consumers actually use.
+They are now `src/pm/msg_types.hpp` (65 lines) and `src/pm/token_index.hpp` (71 lines), `msg.hpp` is 620
+lines of decoder, and `src/pm/engine.hpp` — which reads events and holds a `TokenIndex` and never decodes
+text — includes the two small headers instead. Measured on a three-line stub through the front end
+(`g++ -std=c++23 -O2 -fsyntax-only`, user CPU, seven runs):
+
+| a unit that needs the event shapes and the index | user CPU |
+|---|---|
+| `#include "pm/msg.hpp"` (before) | 0.46–0.51 s |
+| `#include "pm/msg_types.hpp"` + `"pm/token_index.hpp"` | 0.36–0.42 s |
+
+About a quarter of the front end of every unit that only handles events, and it does not drift: the two
+ranges do not overlap. Full units move in the same direction but noisily: `pm_arb.cpp` 12.9 → 11.1 s CPU
+(median of three), `pm_stats.cpp` 5.5 → 5.2 s, `pm_mm.cpp` 5.7 → 6.4 s — that last one is the container,
+not the header, which is why the stub measurement is the one quoted.
+
+**Not done, with the reason.** `src/backtest/backtest.hpp` and `src/exec/arb_exec.hpp` are templates and
+inline loop bodies: the 400-plus lines *are* the thing their eleven and eight units use, so a split would
+move the cost from one header to another rather than remove it. `src/pm/engine.hpp` is in the same
+position. What those three need is fewer includes in the class, not a second file — the same conclusion
+m3.2.3 reached from the other direction.

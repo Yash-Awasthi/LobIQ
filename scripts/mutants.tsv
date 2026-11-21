@@ -1,0 +1,21 @@
+# Mutants for scripts/mutate.sh. One per line, tab separated:
+#
+#   id <TAB> file <TAB> find <TAB> replace <TAB> test filter <TAB> note
+#
+# The rule the script enforces: `find` must appear exactly once in `file`, so a mutant cannot silently
+# stop applying when the code around it changes. A mutant is expected to be killed by the named test
+# filter; the note says what the mutant would break if the tests did not catch it.
+#
+# `... equivalent <TAB> reason` in place of the filter marks a mutant that is *expected to survive*
+# because it does not change behaviour. Those are argued, not counted as passes: the script reports
+# them separately and fails if one stops being equivalent (which means the code moved).
+m1	src/exec/types.hpp	constexpr Usd notional(Px p, Qty q) { return Usd{p} * q; }	constexpr Usd notional(Px p, Qty q) { return (Usd{p} * q) / 1000 * 1000; }	ExecTypes.*	rounding the money to 1e-7 USD
+m2	src/exec/types.hpp	return static_cast<Usd>(steps * step);	return static_cast<Usd>(steps * step) * 10;	ExecTypes.*	a fee ten times the schedule
+m3	src/exec/types.hpp	inline constexpr Px kPxOne = 10'000;	inline constexpr Px kPxOne = 9'999;	ExecTypes.*	a price unit that is not one dollar
+m4	src/exec/risk.hpp	if (o.px <= 0 || o.px >= kPxOne || o.px % tick != 0) return Reject::Tick;	if (o.px < 0 || o.px > kPxOne || o.px % tick != 0) return Reject::Tick;	Risk.*	a price of 0 or $1 accepted
+m5	src/exec/risk.hpp	if (o.px <= 0 || o.px >= kPxOne || o.px % tick != 0) return Reject::Tick;	if (o.px <= 0 || o.px >= kPxOne || o.px % tick != 1) return Reject::Tick;	Risk.*	the tick grid read as off-by-one
+m6	src/exec/risk.hpp	if (o.side == Side::Buy ? o.px > m.best_ask + c : o.px < m.best_bid - c) return Reject::Collar;	if (o.side == Side::Buy ? o.px >= m.best_ask + c : o.px <= m.best_bid - c) return Reject::Collar;	Risk.*	a collar that is one tick too tight
+m7	src/exec/risk.hpp	if (!l_.allow_short && o.qty > lg.available_pos(t)) return Reject::Position;	if (!l_.allow_short && o.qty >= lg.available_pos(t)) return Reject::Position;	Risk.*	an oversell by one unit allowed
+m8	src/exec/risk.hpp	if (tokens_ < kUnit) return false;	if (tokens_ <= kUnit) return false;	Risk.*	a bucket that loses its last token
+m9	src/exec/risk.hpp	if ((a < b ? a : b) < -l_.daily_stop) kill(KillReason::Loss, now);	if ((a < b ? a : b) <= -l_.daily_stop) kill(KillReason::Loss, now);	Risk.*	the daily stop off by one unit
+m10	src/exec/oms.hpp	if (tokens > unknown_.size()) unknown_.resize(tokens, 0);	if (tokens >= unknown_.size()) unknown_.resize(tokens, 0);	equivalent	resizing to a size it already has is a no-op, so both forms do nothing

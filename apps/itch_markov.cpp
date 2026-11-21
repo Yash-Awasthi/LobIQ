@@ -17,6 +17,7 @@
 #include "data/store.hpp"
 #include "feed/itch.hpp"
 #include "strategy/markov.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -29,6 +30,8 @@ constexpr std::uint64_t kOpen = (9 * 60 + 35) * kNsPerMin, kClose = (15 * 60 + 5
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_markov <store> <symbol> [--buckets N] [--split HH:MM] [--json]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--buckets", "--json", "--split"}, usage)) return 2;
     int buckets = 5;
     std::uint64_t split = (12 * 60 + 45) * kNsPerMin;
     bool json = false;

@@ -9,8 +9,12 @@
 #include <vector>
 
 #include "sources/queue_reactive.hpp"
+#include "args.hpp"
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: gen_day <seed> [minutes, default 390] | ingest <store-dir>";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     auto digits = [](const char* s) { return *s && std::string(s).find_first_not_of("0123456789") == std::string::npos; };
     if (argc < 2 || argc > 3 || !digits(argv[1]) || (argc == 3 && !digits(argv[2])) || ::isatty(STDOUT_FILENO)) {
         std::fprintf(stderr, "usage: gen_day <seed> [minutes, default 390] | ingest <store-dir>\n");

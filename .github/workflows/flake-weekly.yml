@@ -1,0 +1,47 @@
+name: flake-weekly
+
+# Ten runs of the whole suite, and a test whose result changes is a failure. A test that passes
+# sometimes is not a test: it is a coin flip that will land on a red main on the day nobody has time
+# for it. Weekly rather than per-PR because it is ten full suite runs, and because a flake is a
+# property of the test, not of the pull request that happened to notice it.
+#
+# Serial by default (`--jobs 1`): a flake under -j is usually a missing dependency between tests, and
+# this job's question is whether a test is unstable on its own.
+
+on:
+  schedule:
+    - cron: '23 5 * * 3'  # Wednesdays, 05:23 UTC
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: how many times to run the suite
+        default: '10'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flake-weekly
+  cancel-in-progress: false
+
+jobs:
+  flake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      RUNS: ${{ inputs.runs || '10' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-flake-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-flake-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: cmake --preset release
+      - run: cmake --build build/release
+      - name: ten runs, same result every time
+        run: scripts/flake.sh build/release --runs "$RUNS" | tee -a "$GITHUB_STEP_SUMMARY"

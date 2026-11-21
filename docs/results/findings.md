@@ -1,5 +1,14 @@
 # The ledger
 
+<!-- result-header
+machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
+date: 2026-11-24
+commit: f191b2c
+seed: 7
+command: scripts/findings.sh --check
+raw: docs/results/findings.tsv
+-->
+
 Every number this repository asserts, and how to check it. `scripts/findings.sh --check`
 re-runs the rows whose data is the deterministic synthetic day and fails when one stops
 reproducing; a row with no command in the source TSV (`docs/results/findings.tsv`) was

@@ -73,8 +73,9 @@ TEST(SpscBytes, WrapsAndKeepsPayloadsContiguous) {
 }
 
 TEST(SpscBytes, RejectsCapacityNotPowerOfTwo) {
-    EXPECT_THROW(SpscBytes(1000), std::invalid_argument);
-    EXPECT_THROW(SpscBytes(32), std::invalid_argument);
+    // lobiq::Error rather than std::invalid_argument: one type carries the layer (D35).
+    EXPECT_THROW(SpscBytes(1000), lobiq::Error);
+    EXPECT_THROW(SpscBytes(32), lobiq::Error);
 }
 
 TEST(SpscBytes, TransfersInOrderAcrossThreads) {
