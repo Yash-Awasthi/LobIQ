@@ -14,7 +14,10 @@
     {"name": "agent", "help": "an external agent over stdin and stdout, for reinforcement learning (rl/lobiq_env.py)", "keys": {"step_ms": 1000}},
     {"name": "alpha:", "help": "linear alpha from lobiq alpha --model: alpha:<SYMBOL.alpha>", "keys": {"size": 100, "max_inventory": 500, "shade": 1, "edge_ticks": 0.5, "skew_ticks": 0.5, "taking": 0, "fee_ticks": 0.3, "take_margin": 0.2}},
     {"name": "dp:", "help": "offline-solved policy table: dp:<policy.bin>", "keys": {}},
-    {"name": "ext:", "help": "policy table with guards: ext:<policy.bin>", "keys": {"toxicity": 1, "taking": 1, "vol_limit": 1.0, "take_margin": 0.1}}
+    {"name": "ext:", "help": "policy table with guards: ext:<policy.bin>", "keys": {"toxicity": 1, "taking": 1, "vol_limit": 1.0, "take_margin": 0.1}},
+    {"name": "twap", "help": "execution: works a parent order on a straight line over the window", "keys": {"qty": 500, "side": -1, "lot": 500, "slice_s": 60, "slip_ticks": 1, "start_s": 34200, "end_s": 57540}},
+    {"name": "pov", "help": "execution: works a parent order at a share of the market's printed volume", "keys": {"qty": 500, "side": -1, "lot": 500, "pov": 0.1, "slice_s": 60, "slip_ticks": 1, "start_s": 34200, "end_s": 57540}},
+    {"name": "almgren_chriss", "help": "execution: the Almgren-Chriss schedule, front-loaded by risk aversion", "keys": {"qty": 500, "side": -1, "lot": 500, "sigma": 0.25, "eta": 6, "gamma": 0.02, "lambda": 0.01, "tau_s": 60, "slice_s": 60, "start_s": 34200, "end_s": 57540}}
   ],
   "quoters": [
     {"name": "logit_as", "help": "Avellaneda-Stoikov in logit units (the default)"},
