@@ -1,5 +1,38 @@
 # Changelog
 
+## v1.8 (2026-11-23)
+
+Execution: the repository could teach optimal execution and measure the market's fill quality, but it
+could not work an order. It can now, on the same replayed queues, with the same fees, latency and risk
+limits as every other strategy in it. Hot paths untouched; the pinned demo totals
+(5610.80 / 5500.90 / 8551.50) are unchanged, because the new market-volume counters only observe.
+
+Execution
+- **Three schedules.** `twap`, `pov` (share of the market's own printed volume, which the exchange
+  counts without our fills, so the target is causal) and `almgren_chriss` (the same closed form the
+  studio draws; `lambda=0` is TWAP exactly). Keys, units and the slot rule: docs/STRATEGIES.md
+  "Optimal execution". Tests: `Execution.*`, pinning the C++ to the JavaScript numbers in
+  `studio/static/models.js`.
+- **Implementation shortfall.** The exchange now counts printed volume and notional, so a run reports
+  arrival mid, quantity-weighted average fill, IS in bp, IS against the window VWAP, and participation
+  (docs/METHODS.md "Implementation shortfall and the latency ladder"). Printed in the summary,
+  `summary.csv`, the JSON and the HTML cards.
+- **`lobiq exec DAY SYMBOL qty=N [algo=...]`** works a parent order and sets `max_position` from `qty`;
+  **`lobiq latency DAY SYMBOL STRATEGY [--points US,...]`** runs one strategy at a ladder of one-way
+  latencies in parallel and writes both curves: PnL, where a maker's edge goes, and IS, where a
+  taker's cost comes from.
+
+Fixed, found by verifying the above rather than by reading it
+- A parent order and the risk layer now agree. The loss kill switch stopped a 20,000-share parent on
+  any day that moved against it, and once killed, the flatten path retried on every event: 82,501
+  rejected orders that said nothing about the market. Nothing is planned after a kill now, the summary
+  says the parent was stopped rather than completed, `kill_loss` is a venue key, and `rejects_by`
+  separates killed/position/size/collar/throttle.
+- The schedule sends one child per slot and shortens the slot when the parent needs more children than
+  the window has slices, instead of firing a child on every decision in the last slice.
+- `lobiq latency` no longer names a breakeven the ladder never crossed: a run already losing at zero
+  latency has no edge to lose, and says so.
+
 ## v1.7.1 (2026-10-31)
 
 The last traces of the former name are gone. Policy tables for `dp:` and `ext:` now start with the tag

@@ -258,6 +258,60 @@ large ones (`diverted_shares` measures how much volume was taken from the record
 Latencies delay market data and order entry separately. PnL = spread capture + inventory PnL +
 fees, checked after every event. Details: docs/STRATEGIES.md.
 
+## Optimal execution
+
+Three schedules work a parent order of $Q$ shares over a window $[0, T]$, sending one IOC child per
+slot that crosses the touch: limit $P_b - s$ for a sale, $P_a + s$ for a purchase, so the child is
+marketable when it is sent. $q(t)$ is how much should be done by time $t$.
+
+- **TWAP.** $q(t) = Q\,t/T$. It ignores the book, which is the point: it is the control every other
+  schedule is read against.
+- **POV.** $q(t) = \rho\,(V(t) - V(0))$, the share $\rho$ of the volume the market itself printed
+  since the window opened. The exchange's counters exclude our virtual fills, so the target is causal;
+  a schedule that counted its own prints would chase its own tape.
+- **Almgren-Chriss (2000).** With temporary impact $\eta$, permanent $\gamma$, volatility $\sigma$,
+  slice length $\tau$ and risk aversion $\lambda$, let $\tilde\eta = \eta - \tfrac12\gamma\tau$ and
+  $$\kappa = \frac1\tau\,\operatorname{acosh}\Bigl(1 + \frac{\lambda\sigma^2\tau^2}{2\tilde\eta}\Bigr),
+    \qquad q(t) = Q\Bigl[1 - \frac{\sinh(\kappa(T-t))}{\sinh(\kappa T)}\Bigr].$$
+  $\lambda \to 0$ is TWAP exactly, and $\tilde\eta \le 0$ (permanent impact eating the convexity)
+  falls back to it. The ratio is evaluated through $e^{-\kappa f}$ and `expm1`, so $\kappa T$ in the
+  hundreds neither overflows nor loses precision. Code: `src/backtest/execution.hpp`; the studio's
+  Models tab draws the same closed form, and `tests/execution_test.cpp` pins the C++ to the JavaScript
+  numbers ($\mathrm{done}(0.5) = 0.5218430147$ at $\lambda = 10^{-6}$) so the two cannot drift.
+
+**One child per slot, and the slot shrinks to fit.** A slot is `slice_s` unless the parent needs more
+children than the window has slices, in which case it is shortened, never below one second. The first
+version fired a child on every decision in the last slice to catch up, and the pre-trade throttle
+rejected 82,501 of them: a statement about the throttle, not about the market.
+
+**Risk applies to a parent too.** A parent is a position by construction, so `max_position` must allow
+it, and `kill_loss` (micro-dollars, $5,000 by default) may stop it part way. The run then reports that
+it was killed rather than completed, and the execution numbers describe a stopped schedule. The
+`rejects_by` line separates the reasons: killed, position, size, collar, throttle.
+
+## Implementation shortfall and the latency ladder
+
+For a run whose fills net out, with $Q$ shares traded, $P_0$ the mid at the first event at or after
+`start_ns` (the arrival price), $\bar P = \sum_i q_i p_i / \sum_i q_i$ the quantity-weighted average
+fill, and $V, N$ the market's printed volume and notional inside the window,
+
+$$\mathrm{IS} = \operatorname{sgn}\frac{\bar P - P_0}{P_0}\,10^4 \text{ bp},\qquad
+  \operatorname{sgn} = \begin{cases}+1 & \text{buy} \\ -1 & \text{sell}\end{cases}$$
+
+so a cost is positive on both sides of the book. IS against the window VWAP puts $N/V$ in place of
+$P_0$, and participation is $Q/V$ percent. Code: `backtest::exec_stats`; printed in the summary, in
+`summary.csv`, in the JSON and as cards in the HTML report. On the synthetic day QRSIM, 20,000 shares:
+TWAP takes 588 children at 1.08% of the printed volume, POV and Almgren-Chriss ($\lambda = 10^{-2}$)
+400 and 401 at the same participation. The sign of their IS is that day's drift (it rises, so a seller
+is helped), not a result about the market. That is what a real day is for.
+
+**The latency ladder.** `itch_latency` runs one strategy at a ladder of one-way latencies, applied to
+market data and order entry alike, one replay per point, in parallel, and reports two curves: total
+PnL, where a maker's edge goes, and IS, where a taker's cost comes from. Two honest notes. A run that
+is already losing at zero latency has no edge to lose, and the tool says so instead of naming a
+breakeven the ladder never crossed. And a sub-millisecond ladder cannot bend on a day that prints one
+event every 62 ms; the synthetic day does exactly that, a real day at ~36k events/s does not.
+
 ## Evaluation
 
 - **Walk-forward.** Every parameter is chosen on train days and scored unchanged on later test

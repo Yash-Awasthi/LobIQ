@@ -137,6 +137,8 @@ lobiq hawkes 2025-12-09 2025-12-10 AAPL,MSFT  # six-type Hawkes order flow: who 
 lobiq regime 2025-12-09 2025-12-10 20         # HMM regimes, labelled causally on the test day
 lobiq alpha 2025-12-09 2025-12-10 AAPL --model alpha/   # ridge alpha; then backtest alpha:alpha/AAPL.alpha
 lobiq options surface chain.csv --rate 0.04   # SVI surface from an option chain; options price for one option
+lobiq exec 2025-12-10 INTC qty=50000          # work a parent order: TWAP, POV or Almgren-Chriss, IS in bp
+lobiq latency 2025-12-10 INTC twap qty=50000   # the same run at 0..2500 us: where the edge goes
 ```
 
 **2. Paper-trade the live prediction market.** Market makers and an arbitrage executor run on
@@ -789,6 +791,17 @@ takers paid 0.4-3.3 cents a share over the mid; for most symbols the mid then mo
 way, so the realized spread is negative (down to -0.67 cents, up to +0.29), and it falls with size
 (-0.21 cents up to 100 shares, -1.36 above 2,000); 2-33% of shares executed inside the quote, about a
 cent better than the displayed price. Unit-tested on hand-computed fills (`tests/bestex_test.cpp`).
+
+### The same numbers, from our side
+
+`bestex` measures how the market fills; `lobiq exec` measures what it costs to be the one working the
+order. The three schedules (TWAP, POV share of printed volume, Almgren-Chriss) run through the same
+queues, fees and latency, and the report gives implementation shortfall against the arrival mid and
+the window's VWAP, plus participation in the market's own volume (`twap`/`pov`/`almgren_chriss`,
+docs/STRATEGIES.md "Optimal execution"). `lobiq latency` then repeats a run at a ladder of one-way
+latencies and draws both curves: PnL for a maker, shortfall for a taker. Its honest finding is that
+the maker's edge mostly does not fall off a cliff in the first 5 ms: the fall people expect is mostly
+inventory path, which is why the report prints both panels rather than one number.
 
 ## Not planned
 

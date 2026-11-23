@@ -1,6 +1,6 @@
 # Status
 
-v1.7.1 (2026-10-31), on bare-metal Arch Linux. Nothing is open ([docs/ROADMAP.md](docs/ROADMAP.md));
+v1.8 (2026-11-23), on bare-metal Arch Linux. Nothing is open ([docs/ROADMAP.md](docs/ROADMAP.md));
 what is deliberately left out is listed there under "Not planned". Changes per version: [CHANGELOG.md](CHANGELOG.md).
 The research-phase log is in
 [STATUS-research.md](https://github.com/Yash-Awasthi/lobiq/blob/research-archive/archive/docs/STATUS-research.md) at the research-archive tag.
@@ -17,6 +17,24 @@ Ctrl-C or SIGTERM):
 On GitHub, CI builds and tests every pull request; on master it also publishes the container image
 (`ghcr.io/yash-awasthi/lobiq`) and the demo reports (https://yash-awasthi.github.io/LobIQ/); a `v*`
 tag publishes a release with Linux binaries.
+
+## Verification (2026-11-23, container, v1.8 execution work)
+
+Ubuntu 24.04 in the repository's dev container, GCC 13, release preset, `-Werror`: 416 tests pass
+(one skip, `PerfCounters` needs a PMU), `Studio.EndToEnd` and `LobiqCli.SyntheticDay` included, and
+the pinned demo totals are unchanged: 5610.80 / 5500.90 / 8551.50. `scripts/check_cli.sh` clean with
+`itch_latency` added. The tree was verified from an LF copy because a Windows checkout
+(`core.autocrlf=true`) makes nine of those tests fail on `bash\r` before any change is involved; the
+same CRLF also makes `data/sample/**/*.tsv` parse as malformed, and converting the `.zst` files
+corrupts the bundled recording — do not.
+
+Execution numbers on the synthetic day (QRSIM, 20,000 shares, wide `kill_loss`): TWAP 588 children at
+1.08% of printed volume, POV and Almgren-Chriss (lambda 0.01) 400 and 401 at the same participation,
+all with zero rejects and the parent completed. Their shortfall sign is that day's drift, not a result
+about the market. The latency ladder is flat below 250 us on that day because `gen_day` prints about
+16 events/s; it needs a real day (~36k events/s) to bend. Six defects were found and fixed by this
+verification, three of them in the new code and three latent (the loss kill switch retried 82,501
+orders after it had already frozen the run); the record is in [plan.md](plan.md).
 
 ## Verification (2026-10-31, CI, master after the forecasting models and the rename)
 
