@@ -56,6 +56,12 @@ Nasdaq ITCH days (DAY is S121025, 2025-12-10 or a store path):
   lobiq strategies                 strategies available to backtest
   lobiq backtest DAY SYMBOLS STRATEGY [key=value...]
                                    queue-position backtest with an HTML report (SYMBOLS: INTC,AAPL)
+  lobiq latency DAY SYMBOL[,..] STRATEGY [key=value...] [--points US,...] [--report DIR]
+                                   the same run at a ladder of one-way latencies: where a maker's edge
+                                   dies and where an execution's shortfall comes from (default 0..2500 us)
+  lobiq exec DAY SYMBOL qty=SHARES [algo=twap|pov|almgren_chriss] [key=value...]
+                                   run a parent order through the book: implementation shortfall in bp
+                                   against the arrival mid and the window's VWAP
   lobiq study TRAIN[,..] TEST[,..]   microstructure study, out of sample: order flow imbalance, micro-price,
                                    queue position, order lifetimes, trade costs, Hawkes, VPIN
   lobiq leadlag DAY[,..] [A:B[:-1],..]
@@ -157,6 +163,38 @@ backtest)
     dir="$reports/backtest-$(stamp)"
     [ -e "$dir" ] && dir="$dir-$$"  # two runs in the same second
     "$bin/itch_backtest" "$s" "$2" "$3" "${@:4}" --report "$dir"
+    ;;
+
+latency)
+    [ $# -ge 3 ] || die "usage: lobiq latency DAY SYMBOL[,..] STRATEGY [key=value...] [--points US,...] [--report DIR]"
+    need
+    s=$(store "$1")
+    dir="$reports/latency-$(stamp)"
+    [ -e "$dir" ] && dir="$dir-$$"
+    # One-way latency is half a round trip: the ladder's points are what the wire adds each way.
+    exec "$bin/itch_latency" "$s" "$2" "$3" "${@:4}" --report "$dir"
+    ;;
+
+exec)
+    [ $# -ge 2 ] || die "usage: lobiq exec DAY SYMBOL qty=SHARES [algo=twap|pov|almgren_chriss] [key=value...]"
+    need
+    s=$(store "$1")
+    sym=$2
+    shift 2
+    algo=twap
+    args=()
+    for a in "$@"; do
+        case $a in algo=*) algo=${a#algo=} ;; *) args+=("$a") ;; esac
+    done
+    # The parent order needs the position limit to allow it: set it from qty.
+    qty=
+    for a in "${args[@]}"; do
+        [ "${a%%=*}" = qty ] && qty=${a#qty=}
+    done
+    [ -n "$qty" ] || die "usage: lobiq exec DAY SYMBOL qty=SHARES [algo=twap|pov|almgren_chriss] [key=value...]"
+    dir="$reports/exec-$(stamp)"
+    [ -e "$dir" ] && dir="$dir-$$"
+    exec "$bin/itch_backtest" "$s" "$sym" "$algo" max_position="$qty" "${args[@]}" --report "$dir"
     ;;
 
 study)
