@@ -295,7 +295,7 @@ Where to read the code:
 | Design decisions and their reasons | `docs/exec/DECISIONS.md`, `docs/exec/DESIGN.md` |
 
 Every number below names the command that produced it. Phases and what is not planned:
-[docs/ROADMAP.md](docs/ROADMAP.md); state and verification: [STATUS.md](STATUS.md). Studies from
+[plan.md](plan.md); state and verification: [STATUS.md](STATUS.md). Studies from
 the earlier research phase (Python, signal and regime reports, transformer forecaster,
 pre-registration) are kept at the [research-archive](https://github.com/Yash-Awasthi/LobIQ/blob/research-archive/archive/) tag.
 

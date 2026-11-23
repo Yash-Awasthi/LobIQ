@@ -128,7 +128,7 @@ it refused no window outright and moved realised PnL at 182 ms from -11.76 to -1
 refused at first was taken later on a worse book); it refused 9 windows on `20261010T112758Z` and 20 on `20261010T172810Z`. The losses here come from how often a leg misses
 (nearly every attempt: the cheap leg's quote has moved by arrival), not from the size of a miss,
 which X13 bounds. A miss probability would need a model estimated on some days and tested on later
-ones; not planned (ROADMAP, D12).
+ones; not planned (plan.md, D12).
 
 Limits of the model, stated with every result (DESIGN V): level-2 data has no order ids, so queue position
 is estimated; other traders do not react to our orders; latency is modelled, not measured per order; fills
