@@ -15,6 +15,7 @@
 #include <thread>
 #include <vector>
 
+#include "backtest_cli.hpp"
 #include "backtest/registry.hpp"
 #include "backtest/report.hpp"
 #include "data/store.hpp"
@@ -22,60 +23,10 @@
 #include "core/parallel.hpp"
 
 using namespace lobiq;
+using lobiq::app::configure;
+using lobiq::app::find_locate;
 
 namespace {
-
-struct Name {
-    std::string& out;
-    void operator()(const itch::StockDirectory& m) {
-        out.assign(m.stock, 8);
-        out.erase(out.find_last_not_of(' ') + 1);
-    }
-    template <class T>
-    void operator()(const T&) {}
-};
-
-// Locate of a ticker: the stock directory message is among the first records of a symbol.
-std::uint16_t find_locate(const std::filesystem::path& store, const std::string& sym) {
-    if (!sym.empty() && std::all_of(sym.begin(), sym.end(), [](char c) { return c >= '0' && c <= '9'; }))
-        return static_cast<std::uint16_t>(std::stoul(sym));
-    if (const auto m = data::read_symbols(store); m.contains(sym)) return m.at(sym);
-    for (const auto& e : std::filesystem::directory_iterator(store)) {
-        if (e.path().extension() != ".idx") continue;
-        const auto loc = static_cast<std::uint16_t>(std::stoul(e.path().stem().string()));
-        data::SymbolReader rd(store, loc);
-        data::Record rec{};
-        std::string name;
-        Name h{name};
-        for (int i = 0; i < 8 && name.empty() && rd.next(rec); ++i)
-            if (rec.data[0] == 'R') itch::dispatch(rec.data, rec.len, h);
-        if (name == sym) return loc;
-    }
-    throw std::runtime_error("symbol " + sym + " not in store");
-}
-
-// Venue, latency and risk settings from the key=value arguments.
-void configure(backtest::RunSpec& r, const backtest::Params& p) {
-    backtest::Config& c = r.config;
-    c = backtest::Config{};
-    c.exchange.tick = static_cast<std::uint32_t>(p.get("tick", 100));
-    c.exchange.maker_rebate = static_cast<std::int64_t>(p.get("maker_rebate", 0));
-    c.exchange.taker_fee = static_cast<std::int64_t>(p.get("taker_fee", 0));
-    c.fill_rule = p.get("fill_rule", 0) != 0 ? engine::FillRule::TradeThrough : engine::FillRule::Queue;
-    c.market_data_ns = static_cast<std::uint64_t>(p.get("market_data_ns", 0));
-    c.order_entry_ns = static_cast<std::uint64_t>(p.get("order_entry_ns", 0));
-    c.processing_ns = static_cast<std::uint64_t>(p.get("processing_ns", 0));
-    c.start_ns = static_cast<std::uint64_t>(p.get("start_ns", static_cast<double>(c.start_ns)));
-    c.stop_ns = static_cast<std::uint64_t>(p.get("stop_ns", static_cast<double>(c.stop_ns)));
-    c.end_ns = static_cast<std::uint64_t>(p.get("end_ns", static_cast<double>(c.end_ns)));
-    c.sec_fee_per_million = static_cast<std::int64_t>(p.get("sec_fee_per_million", 0));
-    c.taf_per_share = static_cast<std::int64_t>(p.get("taf_per_share", 0));
-    c.taf_max = static_cast<std::int64_t>(p.get("taf_max", 0));
-    c.risk.max_position = static_cast<std::int64_t>(p.get("max_position", 1000));
-    c.risk.max_order = static_cast<std::uint32_t>(p.get("max_order", 500));
-    c.risk.collar_ticks = static_cast<std::uint32_t>(p.get("collar_ticks", 20));
-    r.hysteresis = static_cast<std::uint32_t>(p.get("hysteresis_ticks", 0));
-}
 
 // --sweep key=a,b,c, repeated: every combination of the listed values, one run each on a thread pool.
 int sweep(const backtest::StrategyEntry& entry, const backtest::RunSpec& base, const backtest::Params& p,
@@ -195,7 +146,12 @@ int usage() {
     std::fprintf(stderr,
                  "venue keys: tick maker_rebate taker_fee (micro-dollars per share) fill_rule (0 queue, 1 trade-through)\n"
                  "            market_data_ns order_entry_ns processing_ns start_ns stop_ns end_ns sec_fee_per_million\n"
-                 "            taf_per_share taf_max max_position max_order collar_ticks hysteresis_ticks\n");
+                 "            taf_per_share taf_max max_position max_order collar_ticks hysteresis_ticks\n"
+                 "            kill_loss (micro-dollars, default 5000e6)\n"
+                 "execution strategies work a parent order: qty side (-1 sell, 1 buy) lot slice_s slip_ticks\n"
+                 "            start_s end_s, plus pov, or sigma eta gamma lambda tau_s for almgren_chriss;\n"
+                 "            set max_position >= qty and max_order >= lot; a parent that loses more than\n"
+                 "            kill_loss is stopped part way and the report says so\n");
     return 2;
 }
 
@@ -271,6 +227,11 @@ int main(int argc, char** argv) {
         std::printf("fills\t%llu\norders\t%llu\ncancels\t%llu\nrejects\t%llu\nvolume\t%lld\n",
                     (unsigned long long)s.fills, (unsigned long long)s.orders, (unsigned long long)s.cancels,
                     (unsigned long long)s.rejects, (long long)s.volume);
+        std::printf("rejects_by\tkilled:%llu position:%llu size:%llu collar:%llu throttle:%llu\n",
+                    (unsigned long long)s.rejects_by[5], (unsigned long long)s.rejects_by[1],
+                    (unsigned long long)s.rejects_by[2], (unsigned long long)s.rejects_by[3],
+                    (unsigned long long)s.rejects_by[4]);
+        if (s.killed) std::printf("risk\tkilled (loss limit): the parent was stopped, not completed\n");
         std::printf("end_inventory\t%lld\nmax_abs_inventory\t%lld\nfills_during_cancel\t%llu\n",
                     (long long)s.end_inventory, (long long)s.max_abs_inventory, (unsigned long long)s.fills_during_cancel);
         std::printf("diverted_shares\t%llu\nthrough_fills\t%llu\nhidden_fills\t%llu\nevents\t%llu\nseconds\t%.2f\n",
@@ -278,6 +239,10 @@ int main(int argc, char** argv) {
                     (unsigned long long)s.divergence.hidden_fills, (unsigned long long)s.events, secs);
         const backtest::RiskStats risk = backtest::risk_stats(s.minute_pnl);
         std::printf("sharpe_annual\t%.2f\npsr\t%.4f\nmax_drawdown_usd\t%.2f\n", risk.sharpe_annual, risk.psr, risk.max_drawdown_usd);
+        // Execution quality: an execution run's mean fill against its arrival mid and the window's VWAP.
+        const backtest::ExecStats ex = backtest::exec_stats(s);
+        std::printf("arrival_px\t%.4f\navg_fill_px\t%.4f\nis_bps\t%.3f\nvwap_px\t%.4f\nis_vs_vwap_bps\t%.3f\nparticipation_pct\t%.3f\n",
+                    ex.arrival_px, ex.avg_fill_px, ex.is_bps, ex.vwap_px, ex.vwap_is_bps, ex.participation);
         if (!fills_path.empty()) backtest::write_fills(fills_path, s);
         if (!minutes_path.empty()) backtest::write_minutes(minutes_path, s);
         if (!report_dir.empty()) {

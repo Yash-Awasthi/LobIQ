@@ -16,6 +16,45 @@ namespace lobiq::backtest {
 
 inline double usd(std::int64_t micro) { return static_cast<double>(micro) * 1e-6; }
 
+// Execution quality of one run (docs/METHODS.md "Implementation shortfall"): the arrival mid when
+// the window opened, our volume-weighted average fill, the market's own VWAP over the window, the
+// shortfall of the average fill against each in basis points, and our share of the printed volume.
+// Fills that net to zero in either direction (a market maker) leave the two shortfalls undefined.
+struct ExecStats {
+    double arrival_px = NAN, avg_fill_px = NAN, vwap_px = NAN;
+    double is_bps = NAN, vwap_is_bps = NAN, participation = NAN;  // participation in percent
+    std::int64_t filled = 0;
+};
+
+inline ExecStats exec_stats(const Summary& s) {
+    ExecStats e;
+    if (s.arrival_mid > 0) e.arrival_px = static_cast<double>(s.arrival_mid) * 1e-6;
+    if (s.market_volume > 0 && s.market_notional > 0)
+        e.vwap_px = static_cast<double>(s.market_notional) / (1e6 * static_cast<double>(s.market_volume));
+    std::int64_t qty = 0, notional = 0, net = 0;
+    for (std::size_t i = 0; i < s.fill_signed_shares.size(); ++i) {
+        const std::int64_t q = s.fill_signed_shares[i];
+        const std::int64_t a = q < 0 ? -q : q;
+        qty += a;
+        notional += static_cast<std::int64_t>(s.fill_price[i]) * 100 * a;
+        net += q;
+    }
+    e.filled = qty;
+    if (qty > 0) {
+        e.avg_fill_px = static_cast<double>(notional) / (1e6 * static_cast<double>(qty));
+        // A sale is good when it prints above its benchmarks, a buy when below: one sign, both sides.
+        const double sign = net < 0 ? -1.0 : 1.0;
+        auto bps = [&](double bench) {
+            return bench > 0 ? sign * (bench - e.avg_fill_px) / bench * 1e4 : NAN;
+        };
+        e.is_bps = bps(e.arrival_px);
+        e.vwap_is_bps = bps(e.vwap_px);
+        if (s.market_volume > 0)
+            e.participation = 100.0 * static_cast<double>(qty) / static_cast<double>(s.market_volume);
+    }
+    return e;
+}
+
 inline void write_fills(const std::string& path, const Summary& r, char sep = '\t') {
     std::FILE* f = std::fopen(path.c_str(), "w");
     if (!f) throw std::runtime_error("cannot write " + path);
@@ -42,9 +81,9 @@ inline void write_report(const std::string& dir, const std::string& symbol, cons
     std::filesystem::create_directories(dir);
     write_fills(dir + "/fills.csv", s, ',');
     write_minutes(dir + "/pnl_minutes.csv", s, ',');
+    const ExecStats ex = exec_stats(s);
     std::vector<std::pair<std::string, std::string>> rows = {
-        {"total_usd", report::num(usd(s.total))},
-        {"spread_usd", report::num(usd(s.spread))},
+        {"total_usd", report::num(usd(s.total))},        {"spread_usd", report::num(usd(s.spread))},
         {"inventory_usd", report::num(usd(s.inventory_pnl))},
         {"fees_usd", report::num(usd(s.fees))},
         {"adverse_usd", report::num(usd(s.adverse))},
@@ -53,6 +92,12 @@ inline void write_report(const std::string& dir, const std::string& symbol, cons
         {"cancels", std::to_string(s.cancels)},
         {"rejects", std::to_string(s.rejects)},
         {"volume_shares", std::to_string(s.volume)},
+        {"arrival_px", report::num(ex.arrival_px, 4)},
+        {"avg_fill_px", report::num(ex.avg_fill_px, 4)},
+        {"is_bps", report::num(ex.is_bps, 3)},
+        {"vwap_px", report::num(ex.vwap_px, 4)},
+        {"is_vs_vwap_bps", report::num(ex.vwap_is_bps, 3)},
+        {"participation_pct", report::num(ex.participation, 3)},
         {"end_inventory", std::to_string(s.end_inventory)},
         {"max_abs_inventory", std::to_string(s.max_abs_inventory)},
         {"fills_during_cancel", std::to_string(s.fills_during_cancel)},
@@ -99,6 +144,13 @@ inline void write_report(const std::string& dir, const std::string& symbol, cons
                                       {risk.trials > 1 ? "Deflated Sharpe, " + std::to_string(risk.trials) + " trials" : std::string("Deflated Sharpe"),
                                        report::num(risk.dsr, 3)},
                                       {"Max drawdown", report::money(risk.max_drawdown_usd)}});
+    // A run whose fills net out one way is an execution: say what it cost against its benchmarks.
+    if (std::isfinite(ex.is_bps))
+        body += report::cards({{"Arrival mid", report::num(ex.arrival_px, 4)},
+                               {"Average fill", report::num(ex.avg_fill_px, 4) + " (" + std::to_string(ex.filled) + " shares)"},
+                               {"Implementation shortfall", report::num(ex.is_bps, 2) + " bp"},
+                               {"Against the window's VWAP", report::num(ex.vwap_is_bps, 2) + " bp"},
+                               {"Participation", report::num(ex.participation, 2) + "%"}});
     body += report::chart("PnL over the trading window (USD, end of each minute)", "minute", "USD", {pnl});
     body += report::chart("Inventory after each fill (shares)", "hours since midnight", "shares", {inv});
     body += report::chart("Fill prices", "hours since midnight", "USD", {buys, sells}, false);
