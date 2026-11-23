@@ -31,9 +31,10 @@ fail=0
         # shellcheck disable=SC2086
         h=$(THREADS=1 ir "$head"/${work[$w]})
         pct=$(awk -v b="$b" -v h="$h" 'BEGIN{printf "%+.2f", (h - b) * 100 / b}')
-        awk -v p="$pct" -v l="$limit" 'BEGIN{exit !(p > l)}' && fail=1
+        moved=$(awk -v p="$pct" 'BEGIN{printf "%.2f", (p < 0) ? -p : p}')  # ±, not "up only"
+        awk -v p="$moved" -v l="$limit" 'BEGIN{exit !(p > l)}' && fail=1
         echo "| $w | $b | $h | $pct% |"
     done
 } > "$tmp/table"
 tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" < "$tmp/table"
-[ "$fail" = 0 ] || { echo "instruction count up more than $limit% on a hot path" >&2; exit 1; }
+[ "$fail" = 0 ] || { echo "instruction count moved more than ±$limit% on a hot path" >&2; exit 1; }

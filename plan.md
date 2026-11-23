@@ -16,6 +16,8 @@ A phase is not a schedule: subtasks inside it are unordered unless numbered.
 
 **Hierarchy.** Phase → Major → Minor → Subtask. One subtask = one PR = one command that proves it.
 
+**Done tasks stay.** A finished subtask becomes `- [x]` in place with one evidence line under it (`verified-here: <command> → <result>`). Nothing is ever removed from this list.
+
 **Tag (one per subtask).** `[C]` corrective · `[P]` preventive · `[F]` perfective · `[W]` widening ·
 `[D]` depth · `[E]` enterprise.
 
@@ -88,11 +90,15 @@ reader's verification budget is one click; give them one table that CI keeps hon
 **Done when.** One generated file lists every tool on one bounded workload, CI fails when a row
 moves, and the README links it with one sentence.
 
-- [ ] `scripts/bench_gate.sh [BUILD] [--write|--check]`: 10 rows (book_replay tick/map, ingest, two
+- [x] `scripts/bench_gate.sh [BUILD] [--write|--check]`: 10 rows (book_replay tick/map, ingest, two
       backtest strategies, mlofi, hawkes, surveil, bestex, pm_live replay); cachegrind instructions
-      per run; the tool's own digest where it prints one (BBO hash per symbol); `--write` rewrites
-      `docs/results/gate.tsv` + `gate.md` with a machine block, `--check` fails beyond 3 % or on a
-      changed digest. `[C]` **[written, not yet run — Phase B in flight]**
+      per run; the tool's own digest where it prints one (BBO hash per symbol, pm_live
+      `decision_hash`); `--write` rewrites `docs/results/gate.tsv` + `gate.md` with a machine block,
+      `--check` fails beyond ±3 % or on a changed digest. `[C]`
+      verified-here: `scripts/bench_gate.sh /build/release --write` in a WSL2 container (GCC 13.3,
+      one thread) → 10 rows in 7m43s, `docs/results/gate.tsv` + `gate.md` written; a second run with
+      `--check` → all rows within 3 %, every digest unchanged, exit 0. Both failure paths measured:
+      `book_replay:tick` baseline +5 % → exit 1; `pm_live:replay` digest zeroed → exit 1.
 - [ ] Two columns with two different guarantees, stated in the doc: instructions (cachegrind,
       machine-independent, CI-gated) and ns/event (reference box, turbo off, published, never gated
       on a shared runner). `[C]`
@@ -475,6 +481,24 @@ reasoning, which is the part worth keeping).
 
 ---
 
+**Out of scope by owner decision** (absorbed from the deleted `docs/ROADMAP.md`; the
+reasons are the point, so nothing here is a backlog item):
+
+- **Live order entry: never** (DECISIONS D1). The code has no order path and a CI gate
+  keeps it that way.
+- Miss-probability research for the arbitrage executor: it would need a model estimated
+  on early days and tested on later ones — a research step, outside this engineering
+  project (D12).
+- Maker rebates (VENUE F18: 15–25 % of fees by category): the simulated venue leaves
+  them out, so maker PnL is understated.
+- Cancel-only and closed-only market modes (VENUE F12): never seen in the recordings, so
+  there is nothing to test a model against.
+- System zstd, LZ4, zlib-ng and OpenSSL instead of vcpkg: the vcpkg build works in CI.
+- Bloomberg, FRED, Tiingo, Quiver: daily research data with no use in this pipeline.
+- Discounted cash-flow valuation: it needs company fundamentals that no source here
+  provides; it would be a separate product.
+
+
 ## 8. Decisions this plan needs from the owner
 
 1. **D13 — studio surface.** M4.1 (run queue, comparison, favourites, export) is new web surface.
@@ -511,6 +535,82 @@ and the budget command is what makes a replay worth running.
 
 ---
 
+### 9.1 Exit gates per wave
+
+§9 says what happens in which week; this says how a week is *known* to be finished.
+Effort: **S** ≤ 1 day, **M** 2–3 days, **L** 1–2 weeks.
+
+| Wave | Majors | Effort | Exit gate (a command, not a feeling) |
+|---|---|---|---|
+| W0 | M0.1–M0.4 | M+S+S+S | the gate table is committed and a stranger can read one table per tool; `lobiq budget` answers a past run; `lobiq today` shows the current state |
+| W1 | M1.1, M1.3, M1.4 | S+S+S | a Windows checkout passes `ctest` with no normalising step; every count in the docs is generated; `build/fuzz/fuzz/* -artifact_prefix=…` leaves an input behind on a forced crash |
+| W2 | M1.2, M1.5, M1.6 | M+M+S | studio refuses a request without the per-run token; the real-day evidence table is generated; the six small debts are closed |
+| W3 | M2.1–M2.5 | M+M+M+M+M | asan/ubsan/tsan presets run in CI; coverage floor enforced; perf gate stable across two consecutive runs; the two security gates extended |
+| W4 | M3.1–M3.5 | M+M+S+M+S | toolchain pinned; build time recorded before/after; `docs/` covers onboarding |
+| W5 | M4.1–M4.5 | L+M+M+M+M | each new surface has a `ctest` entry and a doc section; D13 decision applied |
+| W6 | M5.1–M5.4 | L+M+M+M | each claim has a table and a script; the latency depth table is generated |
+| W7 | Phase 6 items | M | `docs/RUNBOOK.md` exists with one command per failure mode; support matrix enforced by CI |
+
+Rules:
+
+1. A wave closes only when its gate command is pasted into the wave's release note.
+2. W1's three items are cheap and independently revertible; they are not allowed to
+   wait behind the M0 spine, because they are what makes a second machine useful.
+3. W3's sanitizer matrix gates W4–W6. Nothing new is added while asan is red.
+4. The D13/D15 decisions in §8 block M4.1 and M5.1 only; everything else proceeds.
+
+---
+
+## 10. Risk register
+
+| # | Risk | Prob | Impact | Detection | Mitigation |
+|---|---|---|---|---|---|
+| R1 | A Windows checkout fails nine tests (CRLF, `.tsv`, `.zst`) | High | A day lost per contributor | `.gitattributes` + a `windows-latest` job (M1.1) | pin attributes, test the matrix |
+| R2 | A fuzz crash disappears with the runner | High | Lost repro | no `-artifact_prefix` (`ci.yml:117-124`) | write to `$RUNNER_TEMP`, upload artefacts |
+| R3 | Studio is reachable by any local process during a run | Med | Data exposure | no per-run token (`studio/server.py:425,546`) | token per run, checked per request |
+| R4 | Perf tables cannot be reproduced without a PMU | High | Unfalsifiable claims | `docs/exec/HW.md` W8 | publish cachegrind instruction counts as primary; wall-clock marked indicative |
+| R5 | Sanitizers green only locally | Med | Latent UB | presets exist, not all in CI | matrix job (M2.1) |
+| R6 | Sweep statistics believed without gates | Med | Wrong strategy conclusions | deflated Sharpe/SPA shipped | coverage + tables (M2.2, M5.3) |
+| R7 | vcpkg baseline drift breaks builds | Med | Build failure | baseline `001713e8…` pinned | bump in an isolated PR |
+| R8 | Demo totals are the only regression signal | Med | Silent behaviour change | 3 totals asserted | add per-component assertions |
+| R9 | No onboarding doc means every agent re-derives the build | High | Wasted effort | 4 files missing | Phase 6 |
+| R10 | D13/D15 get quietly violated by a helpful PR | Med | Architectural drift | `docs/exec/DECISIONS.md` ADR unchanged | the PR template asks which D-number it touches |
+
+---
+
+## 11. PR batching and rollback
+
+| Batch | Contents | Rollback |
+|---|---|---|
+| B1 | `.gitattributes` + Windows CI job | revert attributes; CRLF failures return |
+| B2 | fuzz `-artifact_prefix` + artefact upload | revert step |
+| B3 | studio token + tests + docs | revert; guard returns to host/origin only |
+| B4 | generated counts + doc regeneration | revert script; docs return to typed numbers |
+| B5 | sanitizer matrix | revert workflow |
+| B6 | vcpkg baseline bump | revert baseline |
+| B7 | perf harness change + regenerated tables | revert tables, keep harness |
+
+Rollback rules: `data/sample/**` is byte-exact and never normalised; a preset change
+ships with the CI job that exercises it; a format change bumps the major version
+(Phase 6) and cannot be reverted without a migration note.
+
+---
+
+## 12. Progress metrics
+
+| Metric | Now (measured) | W3 | W6 | How measured |
+|---|---|---|---|---|
+| `TEST()` declarations | 381 | + platform, token, coverage | + feature | `grep -rc "TEST(" src tests` |
+| `ctest` cases | 416 (last container run) | grows | grows | `ctest -N` |
+| CI presets exercised | debug, release, native, asan, ubsan, tsan, fuzz, pgo | + windows-latest | same | `ci.yml` |
+| Perf tables with a regenerating command | 0 | all | all | `docs/results/` |
+| Fuzz crashes captured | 0 | 100% | 100% | artefact upload |
+| Studio guards | host, origin, content-type, traversal | + token | + token | `studio/tests` |
+| Missing contributor docs | 4 | 2 | 0 | file existence |
+| Coverage | not measured | floor | rising | M2.2 tool |
+
+---
+
 ## Appendix A — Definition of done
 
 1. Change and test in the same PR; the test fails without the change.
@@ -537,3 +637,45 @@ and the budget command is what makes a replay worth running.
 | research tables | one command per result doc (M5.3) | replication, not gating |
 | shortfall, participation | `itch_backtest` / `lobiq exec` | synthetic-day values pinned in STATUS |
 
+
+## Appendix C — Evidence ledger
+
+| Claim | Command | Result | Status |
+|---|---|---|---|
+| C++23, CMake 3.28 | `sed -n '1,5p' CMakeLists.txt` | 3.28 / 23 | verified-here |
+| 381 `TEST()` declarations | `grep -rc "TEST(" src tests \| awk …` | 381 | verified-here |
+| 10 configure presets | parse `CMakePresets.json` | base…pgo-use | verified-here |
+| No `.gitattributes` | `ls .gitattributes` | absent | verified-here |
+| Fuzz has no `-artifact_prefix` | `sed -n '115,130p' .github/workflows/ci.yml` | confirmed | verified-here |
+| Studio host guard | `sed -n '424,428p' studio/server.py` | `_host_ok` | verified-here |
+| Studio origin guard | `sed -n '544,548p' studio/server.py` | cross-origin refused | verified-here |
+| Missing docs | `ls CONTRIBUTING.md docs/ONBOARDING.md docs/RUNBOOK.md scripts/verify.sh` | all absent | verified-here |
+| Scripts present | `ls scripts` | perf_gate, bench_max, bench_gate, check_parity, check_cli, fault campaigns, pgo | verified-here |
+| 416 `ctest` cases, 9 CRLF-sensitive tests, demo totals, 18.1M msg/s | prior container run 2026-11-23 | not re-run here (no toolchain in this shell) | needs-verify |
+| "No PMU under WSL/container" | `docs/exec/HW.md` W8 | doc claim | needs-verify |
+
+---
+
+## 13. Journal
+
+One line per subtask, oldest last. `needs-verify:` marks a claim measured somewhere this shell cannot
+reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disproved.
+
+- 2026-11-24 m0.1.1 [x] the gate table: 10 rows measured under cachegrind, ±3 % two-sided, digests
+  checked | proof: `scripts/bench_gate.sh /build/release --write` → 10 rows, 7m43s; `--check` → exit 0;
+  baseline +5 % → exit 1; digest zeroed → exit 1 | next: m0.1.2
+- 2026-11-24 m0.1.1 [defect] three bugs found by running a script that had never run: `thousands()`
+  looped forever on GNU sed 4.9 (`:a; s/\B([0-9]{3})/\1,/; ta` re-branches on a no-op match);
+  `machine()` matched `Model name` case-sensitively, so the doc said `unknown`; `measure()` used
+  `|| true`, so `pm_live` on a CRLF checkout failed with `malformed line` and its 3.7 M-instruction
+  crash was baselined as the 10th row. All three fixed in `scripts/bench_gate.sh`; the row is now
+  1.69 G instructions with `decision_hash 967f84fa6ea708b2`.
+- 2026-11-24 m0.1.1 [defect] `--check` only failed on *upward* drift (`p > limit`), so a 4.76 % drop
+  passed: the rule is ±3 %. Fixed in `bench_gate.sh` and `perf_gate.sh` (same one-liner, same claim);
+  the -4.76 % case now exits 1 with the digest unchanged.
+- 2026-11-24 m0.1.1 [deviation] the baseline was written from the container's copy of the tree with
+  `data/sample/**/*.tsv` normalised to LF, because this Windows checkout's `autocrlf=true` makes
+  `session.tsv` malformed and `pm_live --replay` exits 1 (R1/M1.1, reproduced here). CI is LF, so the
+  committed numbers are what CI will measure; a Windows checkout cannot yet run the gate.
+- 2026-11-24 m0.1.1 [needs-verify] `ns/event` in `gate.md` is measured *under cachegrind*, so it is a
+  cost ratio, not a latency. Subtask m0.1.2 (a reference-box column with turbo off) is still open.
