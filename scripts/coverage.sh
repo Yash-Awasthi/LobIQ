@@ -88,6 +88,9 @@ elif ! gcovr --root . --filter "^src/" --csv --gcov-ignore-parse-errors=negative
     echo "coverage: gcovr failed; see it run by hand against $build" >&2
     exit 1
 fi
+# Keep the raw per-file rows: a floor that fails without the rows behind it is a number to argue with
+# rather than to fix. CI uploads this file with the run.
+mkdir -p build && cp "$tmp/cov.csv" build/coverage.csv
 : >"$tmp/measured.txt"
 for m in $modules; do
     awk -F, -v m="$m" '
