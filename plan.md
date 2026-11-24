@@ -271,13 +271,22 @@ anything else that can reach the port.
 **Done when.** A mutating call without the token gets 401, and the UI never exposes the token in a
 URL other origins can read.
 
-- [ ] Per-process random token, minted at start, delivered in a `SameSite=Strict` cookie or a
+- [x] Per-process random token, minted at start, delivered in a `SameSite=Strict` cookie or a
       `<meta>` tag the JS reads; required on every mutating call; 401 with a named reason otherwise. `[C]`
-- [ ] Assert every tool argument is either an enum from `studio/catalog.json` or matches a strict
+      verified-here: `Security.test_a_page_that_is_not_the_studios_own_cannot_mutate` → 401 for an empty
+      and a wrong token (including `/api/kill`), and the suite fails when the check is removed;
+      `/api/token` is 404, `app.js` sends `X-Lobiq-Token` (m1.2.1).
+- [x] Assert every tool argument is either an enum from `studio/catalog.json` or matches a strict
       pattern (number, symbol, path under `LOBIQ_DATA`); 400 otherwise. Test traversal, absolute
       paths and symlinks outside `LOBIQ_DATA`. `[P]`
-- [ ] Kill the child process group on client disconnect and on shutdown (test with a long
+      verified-here: `inside()` refuses `..`, absolute and symlinked paths; `enum()` refuses a name the
+      catalog does not list; chain traversal, `/etc/passwd.csv`, a symlink to `/tmp` and `alpha:..` all
+      400; 39 studio tests OK (m1.2.2).
+- [x] Kill the child process group on client disconnect and on shutdown (test with a long
       `pm_live`); cap concurrent runs and total runtime, 429 with the reason. `[C]`
+      verified-here: the `Lifecycle` class (5 cases) on a `lobiq demo` whose first tool never returns:
+      disconnect, cancel, 429 at a limit of 1, the 1-second clock, and `stop_all`; all five fail when
+      the kill is `proc.terminate()` instead of the group (m1.2.3).
 
 ### M1.3 Make the advertised numbers generated
 
