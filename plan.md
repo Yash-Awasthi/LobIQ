@@ -122,7 +122,12 @@ moves, and the README links it with one sentence.
       budget, one thread: 10-target build 1m31s ×2 trees, `perf_gate` 12m56s, `bench_gate --check`
       8m10s → ~24 min. `book_study` left the target list: neither script measures it now.
       needs-verify: the job itself has not run on a GitHub runner from this shell.
-- [ ] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
+- [x] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
+      verified-here: `LOBIQ_BIN=build/release/apps scripts/lobiq gate --check` → the 10-row diff table,
+      `all rows within 3% and every digest unchanged`, exit 0, 5m54s; `LOBIQ_BIN=<dir with only a stub
+      itch_backtest> lobiq gate --check` → `bench_gate: no tools in …`, exit 2 (the exit code is
+      forwarded, not swallowed); `lobiq help` lists the command; README *Tests* carries the paragraph
+      naming `docs/results/gate.md` and saying which column is gated and which is not.
 
 ### M0.2 `lobiq budget`: make a past measurement decide something today
 
@@ -724,3 +729,10 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   bench_gate --check 8m10s → ~24 min of the 60-minute budget | next: m0.1.5
 - 2026-11-24 m0.1.4 [needs-verify] the workflow has not been exercised on a GitHub runner here; the
   two scripts it calls were run locally with the same arguments, not the job.
+- 2026-11-24 m0.1.5 [x] `lobiq gate [--check]` and the README *Tests* paragraph | proof:
+  `lobiq gate --check` → exit 0, 5m54s; stub bin dir → exit 2 forwarded; `lobiq help` lists it |
+  next: M0.2 (m0.2.1, `src/backtest/budget.hpp`)
+- 2026-11-24 m0.1.5 [measurement] M0.1 is closed: the same 10 rows measured five times across this
+  session moved at most 0.22 % (pm_live:replay), 0.0004 % for every other row, against a ±3 % gate —
+  a threshold about 14× the observed spread. The instruction column is a usable gate; the ns/event
+  column moved 126 % over three runs of one row, which is why it is published and not gated.

@@ -96,6 +96,9 @@ Prediction market, paper only (no order is ever sent):
 
 Other:
   lobiq studio [--port N]          web UI on localhost: run all of the above, leaderboard, book viewer
+  lobiq gate [--check]             every tool on one bounded workload: instructions per run, the tool's
+                                   own digest where it prints one, and a published ns/event. --check
+                                   compares with docs/results/gate.tsv and fails ±3%; --write re-baselines
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -339,6 +342,13 @@ quoters)
 demo)
     need
     LOBIQ_BIN=$bin "$root/scripts/demo/all.sh" "${1:-out}"
+    ;;
+
+gate)
+    need
+    command -v valgrind >/dev/null ||
+        die "lobiq gate needs valgrind (it counts instructions, not wall clock): apt-get install -y valgrind"
+    exec "$root/scripts/bench_gate.sh" "$(dirname "$bin")" "${1:---check}"
     ;;
 
 studio)

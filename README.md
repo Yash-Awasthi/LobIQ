@@ -424,6 +424,12 @@ exposes no hardware performance counters.
   test fails when a field is swapped.
 - The order manager, ledger, risk checks, simulated venue and arbitrage executor have unit tests,
   each checked by mutating the code it covers (counts in docs/exec/PHASES.md).
+- The gate, `lobiq gate` (`scripts/bench_gate.sh`): ten tools on one bounded workload, with
+  cachegrind instructions per run and the tool's own digest where it prints one (`book_replay`'s
+  BBO hash per symbol, `pm_live`'s `decision_hash`). CI runs `lobiq gate --check` and fails when a
+  row moves more than ±3 % or a digest changes. The ns/event column beside it is a wall clock from
+  the machine named in the file and is deliberately not gated — it moves by more than a hundred
+  percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
 
 CI (`.github/workflows/ci.yml`) builds and tests GCC and Clang across the `debug`,
 `release`, `asan`, `ubsan` and `tsan` presets, runs the benchmarks once as a smoke test,
