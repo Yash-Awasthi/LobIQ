@@ -868,3 +868,10 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `ctest -N` → 431 entries, the test binary → 417 GoogleTest cases (416 run, 1 skipped). Both places
   now say what was measured, and the stale "344 under the sanitizers" number is replaced by what the
   sanitizer presets actually do (they drop the counter-dependent tests).
+- 2026-11-24 m0.4.3 [x] README: "A result that is not good" promoted to the front (after Highlights,
+  in the Contents list) — the walk-forward maker loses on every symbol of every day, the spread it
+  earns is smaller than the inventory it carries, and the "loses less with latency" slope is the
+  inventory path rather than an edge | proof: every number in the section was re-read from
+  `docs/results/maker-walkforward.md` (-117,207 joiner, -40,069 filtered, 9 of 10 symbols, 38 of 40
+  symbol-days, +14,462 spread / -23,497 inventory on train, sweep -117,207 / -108,237 / -118,049 at
+  0/5/500 us); the generation command `scripts/maker_walkforward.sh` exists | next: Phase 1 (m1.1)

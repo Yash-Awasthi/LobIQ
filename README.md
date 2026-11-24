@@ -65,6 +65,7 @@ the [forecasting models and options](https://yash-awasthi.github.io/LobIQ/models
 | [![paper report](docs/img/paper-report.png)](https://yash-awasthi.github.io/LobIQ/paper/report.html) | [![sweep report](docs/img/sweep-report.png)](docs/img/sweep-report.png) |
 
 Contents: [Run it on your machine](#run-it-on-your-machine) · [Use it](#use-it) · [Plug in a strategy](#plug-in-a-strategy) · [Evaluating a strategy](#evaluating-a-strategy) · [Highlights](#highlights) ·
+[A result that is not good](#a-result-that-is-not-good) ·
 [Architecture](#architecture) · [Performance](#performance) · [Tests](#tests) ·
 [Build and run](#build-and-run) · [Prediction markets](#prediction-markets) ·
 [Live paper trading](#live-paper-trading) · [Paper execution](#paper-execution) ·
@@ -322,6 +323,32 @@ Every number below names the command that produced it. Phases and what is not pl
 [plan.md](plan.md); state and verification: [STATUS.md](STATUS.md). Studies from
 the earlier research phase (Python, signal and regime reports, transformer forecaster,
 pre-registration) are kept at the [research-archive](https://github.com/Yash-Awasthi/LobIQ/blob/research-archive/archive/) tag.
+
+## A result that is not good
+
+This repository's most complete research result is a loss, and it belongs here rather than in a
+results file nobody opens. A maker that joins the best bid and ask on ten liquid symbols, then pulls
+the side the top-of-book imbalance points against, is tested on four days it was never tuned on
+(2025-12-10, -11, -12 and 2026-06-12), loses on every symbol of every day
+([docs/results/maker-walkforward.md](docs/results/maker-walkforward.md), one command:
+`scripts/maker_walkforward.sh`):
+
+| Maker | Test-day PnL (USD, ten symbols) | Better on |
+|---|---|---|
+| Joins both sides | -117,207 | - |
+| Same, with the imbalance filter | -40,069 | 9 of 10 symbols, 38 of 40 symbol-days |
+
+The filter is not the discovery. The discovery is where the money goes: on the training days the
+same strategy earns +14,462 of spread and gives back -23,497 of inventory, so the spread it captures
+is smaller than the inventory it carries while waiting for it. A maker with no edge in the short
+horizon is a holder of inventory, and this one is.
+
+And the artifact that would have made a better story: the strategy *loses less* when it is given
+latency (0 µs: -117,207; 5 µs: -108,237; 500 µs: -118,049). That is not an edge surviving delay. A
+maker that fills less often holds less inventory, and on a curve that is already negative, holding
+less inventory loses less. The slope is the inventory path, not timing. `lobiq latency --budget`
+now prints the honest form of that question — where the run breaks even, or `nan` when it never
+does — instead of inviting the reader to draw an edge through a curve that only goes down.
 
 ## Architecture
 
