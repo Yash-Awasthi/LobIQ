@@ -96,6 +96,7 @@ lobiq doctor                                             # tools, data directory
 lobiq synthetic                                          # two synthetic days to try everything at once
 lobiq studio                                             # http://127.0.0.1:8000/
 lobiq get 2025-12-10                                     # a real day (aria2c makes it much faster)
+lobiq today                                              # the newest day Nasdaq has, replayed end to end
 ```
 
 The first configure builds the vcpkg dependencies (zstd, LZ4, zlib-ng, GoogleTest, Google Benchmark,
@@ -167,6 +168,14 @@ bundled data: strategies backtested on a synthetic Nasdaq session, a parameter s
 overfitting checks, paper execution replayed on a bundled 20-minute recording of the live feed
 (`data/sample`), and the forecasting models, each checked when it runs. Installing, Docker and the
 native build: [Run it on your machine](#run-it-on-your-machine).
+
+**The present tense.** `lobiq today` resolves the newest day Nasdaq has actually published (165 days
+behind this machine's clock when this was written, and not a contiguous run of days), fetches it, and
+replays it end to end into `reports/today-<date>/`: `index.html`, `summary.csv` with one timed row per
+step, and `log.txt`. The page states its own date, the invariant check comes before any conclusion,
+and the last section says what one session of one venue cannot show. A synthetic store produces the
+same page with a note that says so, because a page that showed `gen_day` numbers as a market would be
+a lie.
 
 ## Plug in a strategy
 

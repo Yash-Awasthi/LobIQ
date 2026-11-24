@@ -131,6 +131,16 @@ if [ ! -d "$store" ]; then
 fi
 
 need
+# A synthetic day must say so on its own page: `gen_day` writes one symbol, QRSIM, and `lobiq
+# synthetic` marks the store when it creates it. A page showing these numbers as a market would be a
+# lie, and the page is the artifact.
+synthetic=0
+[ -e "$store/.synthetic" ] && synthetic=1
+if [ "$(wc -l <"$store/symbols.tsv" 2>/dev/null || echo 0)" -eq 1 ] && grep -q 'QRSIM' "$store/symbols.tsv" 2>/dev/null; then
+    synthetic=1
+fi
+[ "$synthetic" = 1 ] && say "synthetic day (gen_day order flow), not a market: the page says so"
+nsym=0 day_msgs=0 day_fail=0 day_rate=0 shortfall=unreported
 csv="$out/summary.csv"
 : >"$csv"
 row() { printf '%s,%s,"%s"\n' "$1" "$2" "$3" >>"$csv"; }  # the message has commas; quote it
@@ -150,6 +160,7 @@ if want replay; then
     read -r nsym nmsg nfail < <(awk 'NR > 1 { m += $3; f += $(NF - 1); if ($2 != "-") n++ } END { print n + 0, m + 0, f + 0 }' "$out/replay.tsv")
     secs=$(awk -v t="$(( ($(date +%s%N) - step_t0) / 1000000000 ))" 'BEGIN { print (t > 0) ? t : 1 }')
     rate=$(awk -v m="$nmsg" -v s="$secs" 'BEGIN { printf "%.1f", m / s / 1e6 }')
+    day_msgs=$nmsg day_fail=$nfail day_rate=$rate
     step_done replay "$nsym symbol$( [ "$nsym" = 1 ] || echo s), $nmsg messages at ${rate}M/s, $nfail invariant failures"
     # The 25 busiest symbols, by message count, for every step below that wants a symbol list.
     # book_replay's columns: locate, symbol, msgs, ...; a locate with no symbol in the day is skipped.
@@ -199,6 +210,7 @@ if want exec && needs_symbols exec; then
     "$bin/itch_backtest" "$store" "$s" twap qty=50000 max_position=50000 kill_loss=100000000000 \
         >"$out/exec.tsv" 2>>"$log" || say "exec: failed, see log"
     is=$(awk -F'\t' '$1 == "is_bps" { print $2 }' "$out/exec.tsv" | head -1)
+    [ -z "$is" ] || shortfall="$is bp"
     step_done exec "twap qty=50000 on $s, implementation shortfall ${is:-unreported} bp"
 fi
 
@@ -213,3 +225,9 @@ if [ "$gate_row" = 1 ]; then
 fi
 
 say "done: $out (summary.csv, log.txt, one file per step)"
+# The numbers, in one machine-readable place, written by the step that measured them. itch_today (and
+# `lobiq today`) formats these; nothing downstream recomputes a rate from a process wall time.
+{
+    printf 'date\t%s\nstore\t%s\nsymbols\t%s\nmessages\t%s\nrate_mps\t%s\ncheck_fail\t%s\nshortfall\t%s\nsynthetic\t%s\n' \
+        "$date" "$store" "$nsym" "$day_msgs" "$day_rate" "$day_fail" "$shortfall" "$synthetic"
+} >"$out/day.tsv"

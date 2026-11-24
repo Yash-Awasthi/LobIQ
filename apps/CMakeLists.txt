@@ -90,3 +90,6 @@ target_link_libraries(itch_alpha PRIVATE lobiq_core lobiq_data)
 
 add_executable(options options.cpp)
 target_link_libraries(options PRIVATE lobiq_core)
+
+add_executable(itch_today itch_today.cpp)
+target_link_libraries(itch_today PRIVATE lobiq_core lobiq_data)

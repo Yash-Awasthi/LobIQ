@@ -181,8 +181,18 @@ a clear error rather than an empty report.
       server's 220 KB/s single-connection throttle, so the fetch path and the bundle are proven
       here against the live resolver and against a local store, not against a freshly downloaded
       day. The gate-row step stays off by default for the same reason and is unexercised.
-- [ ] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
+- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
+      verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
+      `index.html`, `summary.csv` (6 timed rows), `log.txt`, `day.tsv` (the measured facts) and one
+      file per step; machine block `today date 2025-01-07 … symbols 1, messages 375565, rate_mps 0.4,
+      check_fail 0, shortfall 69.25 bp, synthetic 1`; page text carries the same numbers, the note
+      "Synthetic day … real measurements of a fake day", and the section "What one day of one venue
+      cannot show". `check_cli.sh` includes `itch_today` and still refuses every bad argument (exit 0);
+      `ctest` suite 416 passed, 1 skipped.
+      deviation: the numbers on the page come from `day.tsv`, written by the step that measured them —
+      not recomputed by the renderer, which had produced a 2.93 M/s "rate" out of a 128 ms process
+      wall time against daily.sh's own 0.4 M/s. The renderer formats; the measurer measures.
 - [ ] Optional `daily.yml`: `workflow_dispatch` first, then a nightly `schedule:` caching `~/data`
       and uploading the page as an artifact; reuse `image.yml`'s Pages mechanics rather than
       inventing a second publishing path. `[E]`
@@ -797,3 +807,18 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   failed on "symbol 1 not in store". Fixed to `$2`, skipping the unnamed locate row. Also quoted the
   `summary.csv` message field (unquoted commas made a 5-field pseudo-CSV), and made steps 4-6 say
   "skipped, --only left out replay" instead of silently doing nothing.
+- 2026-11-24 m0.3.2 [x] `itch_today` + `lobiq today`: a dated page from a day's own files —
+  cards, the bundle's timed rows, the busiest symbols with their invariant failures, and "what one day
+  of one venue cannot show"; `lobiq today` runs daily.sh and then renders it | proof: `lobiq today
+  <store>` → `reports/today-2025-01-07/{index.html,summary.csv,log.txt,day.tsv}`; machine block and
+  page agree (`messages 375565`, `rate_mps 0.4`, `check_fail 0`, `shortfall 69.25 bp`); `check_cli.sh`
+  exit 0 with `itch_today` in the list; 416 tests pass, 1 skipped | next: m0.3.3
+- 2026-11-24 m0.3.2 [defect] three, all found by running it: the quote-aware splitter was reused for
+  line splitting, and since it drops quote characters the CSV row was then re-split unquoted and every
+  message was truncated at its first comma (fixed with `getline`); `replay.tsv` is space-aligned, not
+  tab-separated, so the symbol table was empty and the top-25 list came out as `1,0` (fixed with a
+  whitespace splitter); and the page recomputed a "rate" from a process wall time (2.93 M/s) instead of
+  the tool's own 0.4 M/s, so daily.sh now writes `day.tsv` and the renderer only formats.
+- 2026-11-24 m0.3.2 [decision] a synthetic store marks its own page. `lobiq synthetic` now drops
+  `.synthetic` in the store and daily.sh also recognises the one-symbol QRSIM case, because the page is
+  the artifact and a `gen_day` number shown as a market number would be a lie.

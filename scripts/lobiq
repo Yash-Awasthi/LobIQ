@@ -99,6 +99,9 @@ Other:
   lobiq gate [--check]             every tool on one bounded workload: instructions per run, the tool's
                                    own digest where it prints one, and a published ns/event. --check
                                    compares with docs/results/gate.tsv and fails ±3%; --write re-baselines
+  lobiq today [DAY] [--days N]     the newest day Nasdaq has published, fetched and replayed end to end
+                                   into reports/today-DATE/ (index.html, summary.csv, log.txt). DAY
+                                   defaults to the newest day on the server, probed by HEAD request
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -126,6 +129,7 @@ synthetic)
         s="$data/store-$2-v50"
         if [ -d "$s" ]; then echo "$(date_of "$s"): $s exists"; continue; fi
         { "$bin/gen_day" "$1" 390 2>/dev/null | "$bin/ingest" "$s" && "$bin/checkpoint" "$s"; } >/dev/null 2>&1 || die "could not write $s"
+        : >"$s/.synthetic"  # so a report on it can say what it is
         echo "$(date_of "$s"): $s (synthetic, symbol QRSIM)"
     done
     ;;
@@ -349,6 +353,19 @@ gate)
     command -v valgrind >/dev/null ||
         die "lobiq gate needs valgrind (it counts instructions, not wall clock): apt-get install -y valgrind"
     exec "$root/scripts/bench_gate.sh" "$(dirname "$bin")" "${1:---check}"
+    ;;
+
+today)
+    need
+    out=$(LOBIQ_BIN=$bin LOBIQ_DATA=$data LOBIQ_REPORTS=$reports "$root/scripts/daily.sh" "$@")
+    printf '%s
+' "$out"
+    dir=$(printf '%s
+' "$out" | sed -n 's/^report //p' | tail -1)
+    [ -n "$dir" ] && [ -d "$dir" ] || die "today: daily.sh did not say where it wrote"
+    store=$(printf '%s
+' "$out" | sed -n 's/^day [^,]*,$//; s/^day [^,]*, store //p' | tail -1)
+    exec "$bin/itch_today" "$dir" --store "$store"
     ;;
 
 studio)
