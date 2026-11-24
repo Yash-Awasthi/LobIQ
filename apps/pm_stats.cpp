@@ -134,7 +134,7 @@ int main(int argc, char** argv) {
     {
         std::ifstream f(root / "markets.tsv");
         for (std::string l; std::getline(f, l);) {
-            strip_cr(l);  // a market list written on Windows ends its lines with CR LF
+            lobiq::strip_cr(l);  // a market list written on Windows ends its lines with CR LF
             std::vector<std::string> c;
             std::stringstream ss(l);
             for (std::string x; std::getline(ss, x, '\t');) c.push_back(x);

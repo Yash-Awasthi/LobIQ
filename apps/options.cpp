@@ -79,7 +79,7 @@ int surface(int argc, char** argv) {
     std::map<double, std::vector<Quote>> by_t;
     std::size_t bad = 0;
     while (std::getline(f, line)) {
-        strip_cr(line);  // a chain exported on Windows ends its lines with CR LF
+        lobiq::strip_cr(line);  // a chain exported on Windows ends its lines with CR LF
         std::stringstream ss(line);
         std::string c[5];
         for (auto& x : c) std::getline(ss, x, ',');
