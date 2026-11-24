@@ -45,6 +45,43 @@ RC_GTEST_PROP(ExecTypes, TakerFeeIsTheNearestFiveDecimalAmount, ()) {
     RC_ASSERT(2 * (diff < 0 ? -diff : diff) <= den * step);
 }
 
+// The arithmetic the ledger rests on: price x size is exact money with no rounding, and adding two
+// quantities before multiplying gives the same number as multiplying them separately. The generator's
+// ranges are the ones the parsers accept (a price up to $1, a size up to ten thousand shares per
+// order), which is where the int64 claim at the top of exec/types.hpp has to hold.
+RC_GTEST_PROP(ExecTypes, NotionalIsExactAndAddsUp, ()) {
+    const Px p = *rc::gen::inRange<Px>(0, kPxOne + 1);
+    const Qty q1 = *rc::gen::inRange<Qty>(0, 10'000 * kShare);
+    const Qty q2 = *rc::gen::inRange<Qty>(0, 10'000 * kShare);
+    RC_ASSERT(notional(p, q1) >= 0);
+    // Exactly p * q, not a rounded version of it.
+    RC_ASSERT(static_cast<__int128>(notional(p, q1)) == static_cast<__int128>(p) * q1);
+    // Splitting a quantity never changes the money.
+    RC_ASSERT(notional(p, q1 + q2) == notional(p, q1) + notional(p, q2));
+}
+
+RC_GTEST_PROP(ExecTypes, NotionalOfAWholeDollarIsTheSizeInDollars, ()) {
+    // $1 x q shares = q/1e6 dollars = q * 1e4 in 1e-10 units: the unit conversion the reports use.
+    const Qty q = *rc::gen::inRange<Qty>(0, 10'000 * kShare);
+    RC_ASSERT(notional(kPxOne, q) == q * 10'000);
+}
+
+RC_GTEST_PROP(ExecTypes, TakerFeeIsBoundedByTheRate, ()) {
+    lobiq::pm::MarketRules r;
+    r.fee_rate_ppm = *rc::gen::inRange<std::uint32_t>(0, 100'001);
+    r.fee_exp = *rc::gen::inRange<std::uint8_t>(0, 3);
+    const Qty q = *rc::gen::inRange<Qty>(1, 10'000 * kShare);
+    const Px p = *rc::gen::inRange<Px>(1, kPxOne);
+    const Usd f = taker_fee(q, p, r);
+    // The rate is the whole story: fee = q/1e6 shares * rate/1e6 * (p (1-p))^exp dollars, and
+    // (p (1-p))^exp is at most 1 on [0, $1], so in 1e-10 units the exact fee is at most q * rate / 100
+    // and the half-up rounding to 1e-5 USD adds at most one step. A fee outside that is a scale bug:
+    // a price in the wrong unit, or the rate applied twice.
+    constexpr __int128 step = 100'000;
+    RC_ASSERT(f >= 0);
+    RC_ASSERT(static_cast<__int128>(f) <= static_cast<__int128>(q) * r.fee_rate_ppm / 100 + step);
+}
+
 TEST(ExecTypes, ClientIdsCarryTheSessionAndNeverRepeat) {
     ClientIds ids(7);
     const std::uint64_t a = ids.next(), b = ids.next();
