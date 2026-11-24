@@ -296,9 +296,14 @@ be either.
 **Done when.** Every count in README/STATUS comes from a command in the repository, and CI fails on
 drift.
 
-- [ ] `scripts/repo_facts.sh [--json]`: `ctest -N` case count, source lines, tool count, fuzzer
+- [x] `scripts/repo_facts.sh [--json]`: `ctest -N` case count, source lines, tool count, fuzzer
       count, preset count, dependency versions, current demo totals. `[C]`
-- [ ] Generated blocks in STATUS and README, checked by CI. `[C]`
+      verified-here: `--check` ok on README and STATUS for in-tree and out-of-tree builds; one edited
+      number → `the block in README.md is stale` with the diff, exit 1; `--json` one object (m1.3.1).
+- [x] Generated blocks in STATUS and README, checked by CI. `[C]`
+      verified-here: `Repo.Facts` in ctest (2/2 with `Repo.LineEndings`), CI runs the same `--check` on
+      the release preset, a deleted marker fails, and adding the test moved the count 437 → 438 as a
+      red check (m1.3.2).
 
 ### M1.4 Fix the fuzz evidence gap
 
