@@ -68,6 +68,7 @@ if [ "$list" = 1 ]; then
     stage suite true
     stage cli-arguments true
     stage security-gates true
+    stage docs-index true
     stage ledger true
     stage advertised-counts true
     stage perf-instructions true
@@ -80,6 +81,7 @@ stage "build" cmake --build "$build"
 stage "suite" ctest --test-dir "$build" --output-on-failure
 stage "cli-arguments" scripts/check_cli.sh "$apps"
 stage "security-gates" scripts/security_gates.sh
+stage "docs-index" scripts/docs_index.sh --check
 stage "ledger" scripts/findings.sh --check
 stage "advertised-counts" scripts/repo_facts.sh --build "$build" --check
 stage "perf-instructions" scripts/bench_gate.sh "$build" --check

@@ -127,6 +127,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: scripts/security_gates.sh
+      # The map has to match the folder: a document added without a row here is how an index starts
+      # lying about what the layer contains.
+      - name: the index lists every document in docs/exec
+        run: scripts/docs_index.sh --check
 
   fpga:
     runs-on: ubuntu-24.04
