@@ -99,9 +99,16 @@ moves, and the README links it with one sentence.
       one thread) → 10 rows in 7m43s, `docs/results/gate.tsv` + `gate.md` written; a second run with
       `--check` → all rows within 3 %, every digest unchanged, exit 0. Both failure paths measured:
       `book_replay:tick` baseline +5 % → exit 1; `pm_live:replay` digest zeroed → exit 1.
-- [ ] Two columns with two different guarantees, stated in the doc: instructions (cachegrind,
+- [x] Two columns with two different guarantees, stated in the doc: instructions (cachegrind,
       machine-independent, CI-gated) and ns/event (reference box, turbo off, published, never gated
       on a shared runner). `[C]`
+      verified-here: `scripts/bench_gate.sh /build/release --write` → `gate.md` carries both
+      paragraphs and a generated spread line (`book_replay:tick`: 3 runs spanned 223.7-942.8
+      ns/event, +126 %), while `awk -F'\t' '{print NF}' docs/results/gate.tsv | sort -u` → `4`, so
+      the time column is not in the baseline and no `--check` can fail on it; that `--check` → exit 0.
+      needs-verify: turbo was `unknown` (WSL2, no `intel_pstate`), so the "turbo off" half of the
+      column's contract is stated in the doc but not satisfied by this measurement; it needs the
+      bare-metal reference box.
 - [ ] `scripts/perf_gate.sh`: matrix 3 → 10 workloads, same ±3 % rule and base-vs-head worktree. `[P]`
 - [ ] Wire `--check` into the `perf-gate` CI job; keep the job inside its 60-minute timeout. `[P]`
 - [ ] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
@@ -679,3 +686,15 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   committed numbers are what CI will measure; a Windows checkout cannot yet run the gate.
 - 2026-11-24 m0.1.1 [needs-verify] `ns/event` in `gate.md` is measured *under cachegrind*, so it is a
   cost ratio, not a latency. Subtask m0.1.2 (a reference-box column with turbo off) is still open.
+- 2026-11-24 m0.1.2 [x] the second column: `ns/event` is now a real wall clock, median of 3 runs,
+  stored only in `gate.md` so no check can read it, with the doc stating both guarantees | proof:
+  `--write` → doc quotes both, spread line `223.7-942.8 (+126%)`; `--check` → exit 0, 8m9s |
+  next: m0.1.3
+- 2026-11-24 m0.1.2 [defect] the exit-code guard added in m0.1.1 immediately paid for itself twice:
+  `ingest` refuses a non-empty output dir (exit 2), so the timed second pass would have published a
+  crash as a latency, and a row's fixed output path has to be cleared before every timed run, not
+  once per row (`prep()`). Also caught: a `printf` whose format string began with `-` (doc header)
+  aborted the write with `printf: - : invalid option`, now heredocs.
+- 2026-11-24 m0.1.2 [needs-verify] turbo is `unknown` here (WSL2 has no `intel_pstate`), so the
+  column's "turbo off" contract is stated but unmet by this machine; the doc prints what it found
+  rather than assuming. The counts in the same table are unaffected.
