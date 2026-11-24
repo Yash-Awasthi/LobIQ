@@ -105,7 +105,7 @@ export VCPKG_ROOT=~/vcpkg
 
 git clone https://github.com/Yash-Awasthi/LobIQ.git ~/lobiq && cd ~/lobiq
 cmake --preset native && cmake --build build/native      # 'release' instead of 'native' for a portable build
-ctest --test-dir build/native                            # about 410 tests, a few minutes
+ctest --test-dir build/native                            # 432 tests, a few minutes
 export PATH="$PWD/scripts:$PATH"                         # puts lobiq on the PATH (add it to ~/.bashrc)
 
 lobiq doctor                                             # tools, data directory, machine tuning
@@ -115,9 +115,14 @@ lobiq get 2025-12-10                                     # a real day (aria2c ma
 lobiq today                                              # the newest day Nasdaq has, replayed end to end
 ```
 
+Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
 The first configure builds the vcpkg dependencies (zstd, LZ4, zlib-ng, GoogleTest, Google Benchmark,
 RapidCheck), which takes a few minutes once. VS Code users can open the repository in its dev container
 (`.devcontainer/`, the same toolchain as the image), or in GitHub Codespaces from the badge above.
+Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Variable | Default | What it sets |
 |---|---|---|

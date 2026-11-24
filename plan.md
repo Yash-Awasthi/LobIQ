@@ -890,3 +890,17 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `C:/tmp/lobiq-win` with `core.autocrlf=true` → `git ls-files --eol` reports `i/lf w/lf` for all 333
   text files, 0 CR bytes in the same four files: the reported defect (Windows checkout of a Windows
   repository into a broken suite) is the one this fixes.
+- 2026-11-24 m1.1.2 [x] `cmake/check_line_endings.cmake` + `Repo.LineEndings` (registered in
+  `tests/CMakeLists.txt`) names every file whose checkout has carriage returns and prints the one
+  command that fixes it; `CONTRIBUTING.md` gains the "Line endings" section the message points at |
+  proof: dirty tree (one CR inserted in `scripts/lobiq`) → `CRLF checkout: 1 file(s) …`, `scripts/lobiq`
+  listed, exit 1; clean tree → `-- line endings: 0 offenders`, 0.34 s; whole suite `ctest -j8` → 432
+  tests, 100% passed, `Repo.LineEndings` 1.3 s | next: m1.1.3
+- 2026-11-24 m1.1.2 [defect] first attempt read the file as text and searched for `"\r"`: CMake does
+  not expand `\r` inside a quoted argument, so it matched nothing. Second attempt used
+  `hex MATCHES "^(..)*0d"` and segfaulted the regex engine on a 200 KB file. The shipped version reads
+  hex and walks the `0d` candidates checking byte parity — exact, and 0.34 s for the whole tree.
+- 2026-11-24 m1.1.2 [measurement] the owner's Windows working tree had **309 files with CRLF and 2
+  with mixed endings** (its own `apps/CMakeLists.txt` and `tests/CMakeLists.txt`, after edits appended
+  LF lines to CRLF files), while the index was all LF. `git rm --cached -r . && git reset --hard`
+  rewrote it: `git ls-files --eol` now reports 333 `w/lf` and 6 declared binaries, 0 CR bytes.
