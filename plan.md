@@ -38,7 +38,7 @@ mutation-grade tests), `devops-cloud` §8/§9/§10 (pre-ship gate, SLO, runbook)
 | Language / standard | C++23 (`CMAKE_CXX_STANDARD 23`), CMake floor 3.28 | `CMakeLists.txt:1,4` |
 | Toolchain in CI | Ubuntu 24.04, GCC 13; presets debug, release, native, asan, ubsan, tsan, fuzz, pgo-gen, pgo-use | `ci.yml`, `CMakePresets.json` |
 | Dependencies | gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck via vcpkg, baseline `001713e8…` | `vcpkg.json` |
-| Test cases | **416 in `ctest`**, from 381 `TEST()` declarations (parameterised cases expand), 1 skipped without a PMU | verified run, container, 2026-11-23 |
+| Test cases | **430 in `ctest`** as of m0.2.1 (416 before it, from 381 `TEST()` declarations; parameterised cases expand), 1 skipped without a PMU, 7 failing only in a CRLF checkout (`bash\r`) | verified run, container, 2026-11-24 |
 | CI jobs | build (matrix), perf-gate, gates, fpga, fuzz | `ci.yml` |
 | Fuzzers | five, 60 s each per PR, **no `-artifact_prefix`**, so a crash input is lost with the runner | verified, `ci.yml:120-124` |
 | Line endings | no `.gitattributes`; a Windows checkout (`core.autocrlf=true`) fails nine tests on `bash\r`, makes `data/sample/**/*.tsv` malformed, and normalising the `.zst` files corrupts the bundled recording | verified, this checkout |
@@ -138,9 +138,14 @@ survive the latency I can actually buy.
 **Done when.** One command prints a decision with the range it was measured over, and refuses to
 invent a number it did not cross.
 
-- [ ] `src/backtest/budget.hpp`: `crossing(x, y, level)` (piecewise-linear first crossing, NaN when
+- [x] `src/backtest/budget.hpp`: `crossing(x, y, level)` (piecewise-linear first crossing, NaN when
       the curve never crosses) and `largest_under(x, y, limit)`, both allocation-free and tested
       (`tests/budget_test.cpp`: inside, outside, exactly on a knot, empty span, NaN). `[C]`
+      verified-here: `lobiq_tests --gtest_filter="Budget.*"` → 14 tests pass; three mutations each
+      killed by 2-4 of them (interpolation → right knot; "nothing reaches the target" → last knot;
+      "nothing is under the limit" → first knot), restored → 14 pass. `ctest` → **430 cases**
+      (the plan's 416 + these 14), 423 pass; the 7 that fail are the CRLF scripts (`bash\r`, M1.1)
+      and pass 7/7 once `tests/*.sh` is stripped of `\r` — measured, not pre-existing-assumed.
 - [ ] `apps/itch_latency.cpp --budget --fees MICRO_PER_SHARE --target-bp BP [--sizes …]`: reuses the
       ladder it already runs, prints machine-readable lines first
       (`budget\tmaker\tbreakeven_us\t…`) then the human block; fees stay in the repository's native
@@ -736,3 +741,11 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   session moved at most 0.22 % (pm_live:replay), 0.0004 % for every other row, against a ±3 % gate —
   a threshold about 14× the observed spread. The instruction column is a usable gate; the ns/event
   column moved 126 % over three runs of one row, which is why it is published and not gated.
+- 2026-11-24 m0.2.1 [x] `src/backtest/budget.hpp` + `tests/budget_test.cpp` (14 cases): a ladder or a
+  shortfall curve becomes a decision, and "no answer" is NaN, not a knot | proof:
+  `lobiq_tests --gtest_filter="Budget.*"` → 14 pass; three mutations killed by 2-4 tests each;
+  `ctest` 430 cases, 423 pass, the 7 failures are `bash\r` | next: m0.2.2
+- 2026-11-24 m0.2.1 [measurement] `ctest` in the container: 430 cases, 423 pass, 1 skipped
+  (`PerfCounters.*`, no PMU), 7 fail with `/usr/bin/env: 'bash\r'`. After `sed -i 's/\r$//'` on
+  `tests/*.sh` and `data/sample/**/*.tsv` those same 7 pass 7/7 — M1.1 reproduced, and it is the only
+  reason `ctest` is red on a Windows checkout.
