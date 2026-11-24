@@ -161,11 +161,26 @@ the instrument on the most recent day Nasdaq publishes and publish that, dated.
 **Done when.** A dated page exists for a real day, built by one command, and a missing day produces
 a clear error rather than an empty report.
 
-- [ ] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
+- [x] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
       (`curl -sfI … S$(mmddyy)-v50.txt.gz`), fetch with `ingest_day.sh` (the server throttles one
       connection to ~220 KB/s; aria2c opens 16), then run the report bundle: replay rate and
       invariants, `bestex`, `surveil`, `mlofi` on the top 25, three books, one `exec` shortfall run,
       and that day's gate row. `[W]`
+      verified-here: `scripts/daily.sh --no-fetch` (default `--days 400`) → `no store for 2026-06-12`,
+      the newest day actually on the server, resolved in 105 s; `scripts/daily.sh
+      /tmp/lqdata/store-S010725-v50` → six steps in one run, `summary.csv` parses as 6 rows ×
+      3 fields, `books.txt`/`replay.tsv`/`bestex.tsv`/`surveil.tsv`/`mlofi.tsv`/`exec.tsv` written;
+      `--only replay,books` runs two steps and says the others were left out; `--nope` → exit 2;
+      `--no-fetch` with no store → exit 1 naming the store.
+      deviation: "the last seven days" is wrong twice over, measured 2026-11-24. The publisher lags
+      this clock by 165 days (newest day on the server: 2026-06-12), so a seven-day probe finds
+      nothing; and publication is not a contiguous prefix (S061126 is 17.9 GB and exists, S061026 is
+      404). The resolution therefore probes newest-first, 25 dates per request (0.3 s per date
+      instead of 2.5 s), and takes the first chunk that answers. Default `--days` is 400.
+      needs-verify: the real-day end-to-end run. One day is 17,894,268,560 bytes, i.e. ~22 h at the
+      server's 220 KB/s single-connection throttle, so the fetch path and the bundle are proven
+      here against the live resolver and against a local store, not against a freshly downloaded
+      day. The gate-row step stays off by default for the same reason and is unexercised.
 - [ ] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
 - [ ] Optional `daily.yml`: `workflow_dispatch` first, then a nightly `schedule:` caching `~/data`
@@ -771,3 +786,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   as written — `lobiq synthetic && lobiq latency 2025-01-07 QRSIM twap qty=5000 --points
   0,5,50,200,500 --budget --target-bp -43 --fees 5 --sizes 1000,5000,20000` → the seven budget rows
   in the doc, including `largest_size_under_target QRSIM 12245` and `breakeven_us nan` | next: M0.3
+- 2026-11-24 m0.3.1 [x] `scripts/daily.sh`: one dated day, end to end — resolve the newest published
+  day, fetch it, replay it, and run the bundle (replay + invariants, bestex, surveil, mlofi on the top
+  25, three books, one exec shortfall, gate row off by default), writing a dated directory |
+  proof: `--no-fetch` → `no store for 2026-06-12` (the day the server really has) in 105 s; a local
+  store → six steps, `summary.csv` 6×3 fields after quoting, every step file written; `--only
+  replay,books` → two steps and an honest note; `--nope` → exit 2 | next: m0.3.2
+- 2026-11-24 m0.3.1 [defect] first run on a store: the top-symbol list came out as `1,0` because
+  `book_replay`'s columns are locate, symbol, msgs and the code read `$1`; `mlofi` and `books` then
+  failed on "symbol 1 not in store". Fixed to `$2`, skipping the unnamed locate row. Also quoted the
+  `summary.csv` message field (unquoted commas made a 5-field pseudo-CSV), and made steps 4-6 say
+  "skipped, --only left out replay" instead of silently doing nothing.
