@@ -12,6 +12,17 @@ add_compile_options(-Wall -Wextra -Werror)
 
 option(LOBIQ_FUZZ "Build libFuzzer targets (clang only)" OFF)
 
+# Reproducible binaries: two builds of the same commit, from two directories, should hash the same,
+# or "this binary is that source" is a claim nobody can check. Two things make them differ otherwise:
+# the absolute path of the build tree (in __FILE__ and in debug info) and the linker's random build id.
+# SOURCE_DATE_EPOCH is honoured by the compiler for anything time-stamped; nothing here embeds a date,
+# so the flags below are the whole job and the digest is checked by scripts/reproduce.sh.
+option(LOBIQ_REPRODUCIBLE "Map the build path out and drop the build id" ON)
+if(LOBIQ_REPRODUCIBLE)
+  add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
+  add_link_options(-Wl,--build-id=none)
+endif()
+
 find_program(CCACHE ccache)
 if(CCACHE)
   set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE})
