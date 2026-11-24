@@ -18,6 +18,14 @@ On GitHub, CI builds and tests every pull request; on master it also publishes t
 (`ghcr.io/yash-awasthi/lobiq`) and the demo reports (https://yash-awasthi.github.io/LobIQ/); a `v*`
 tag publishes a release with Linux binaries.
 
+The `windows` job is the owner's own OS: `windows-latest`, the release preset, MSVC through
+`ilammy/msvc-dev-cmd`, the vcpkg baseline from `vcpkg.json`, then `ctest`, `scripts/check_cli.sh` and
+`scripts/findings.sh --check`. **needs-verify:** the first green run — the job was written and its YAML
+and every `run:` block validated offline (js-yaml parses 6 jobs; `bash -n` passes on all six run
+blocks), but it has not executed on a runner yet. Seven shell-script smoke tests are not registered on
+Windows because the scripts name binaries without the `.exe` suffix; `tests/CMakeLists.txt` prints that
+at configure time.
+
 ## Verification (2026-11-23, container, v1.8 execution work)
 
 Ubuntu 24.04 in the repository's dev container, GCC 13, release preset, `-Werror`: 416 tests pass

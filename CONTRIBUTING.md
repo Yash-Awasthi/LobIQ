@@ -36,7 +36,10 @@ That rewrites the working tree from the index, so commit or stash your work firs
 write LF for this repository; a `.tsv` is data and is compared byte for byte (`*.tsv -text`).
 
 Windows contributors: `core.autocrlf=false` is the setting this repository expects, and it is what
-makes a Windows clone run the same suite as CI.
+makes a Windows clone run the same suite as CI. The `windows` CI job builds with MSVC and runs the C++
+suite, `scripts/check_cli.sh` and `scripts/findings.sh --check`; seven shell-script smoke tests are not
+registered there because the scripts call the tools without the `.exe` suffix (`tests/CMakeLists.txt`
+says so at configure time).
 
 ## Before you push
 

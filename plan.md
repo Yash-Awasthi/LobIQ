@@ -930,3 +930,15 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   and returned it whether or not `ZSTD_decompress` succeeded, so a truncated bundle looked like a
   valid stream: the frame walk reported 28,207 messages from half-filled memory instead of an error.
   It now returns nothing on a decompress error and prints why.
+- 2026-11-24 m1.1.5 [x] `windows-latest` job in `ci.yml`: MSVC through `ilammy/msvc-dev-cmd`, the
+  preset's Ninja, vcpkg pinned to `vcpkg.json`'s baseline (the runner's variable becomes a workflow env
+  in its own step, because the presets read `VCPKG_ROOT` from the environment), then `ctest`,
+  `check_cli.sh` and `findings.sh --check`; `check_cli.sh` learns the `.exe` suffix and survives a Git
+  Bash without `timeout`; the seven shell-script smoke tests are no longer registered on Windows and
+  the configure step says why | proof: js-yaml parses the file (6 jobs, `windows` 9 steps),
+  `bash -n` passes on all six `run:` blocks, `sed` extracts the baseline
+  `001713e802f5cf619a64461b918161be6a0634f0`, `check_cli.sh` still exits 0 in the container and `ctest -N`
+  still says 437 | needs-verify: the first run on a GitHub runner (no runner is reachable from here) | next: M1.2
+- 2026-11-24 m1.1.5 [decision] the job builds the release preset only and runs no sanitizers: ASan,
+  UBSan and TSan on MSVC are a different project, and the plan asks for evidence that a Windows
+  checkout works, not a second sanitizer matrix.
