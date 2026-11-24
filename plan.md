@@ -240,15 +240,26 @@ a clear error rather than an empty report.
 defect, not a convenience, and it costs every Windows contributor an hour before their first line.
 **Done when.** A fresh Windows clone runs green with no manual conversion, and Linux is unaffected.
 
-- [ ] `.gitattributes`: `* text=auto eol=lf`, `*.zst binary`, `*.bin binary`, `*.tsv -text`,
+- [x] `.gitattributes`: `* text=auto eol=lf`, `*.zst binary`, `*.bin binary`, `*.tsv -text`,
       `*.pcap binary`. Then `git ls-files --eol | grep -v i/lf` lists only declared binaries. `[C]`
-- [ ] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
+      verified-here: `git ls-files --eol` → 333 `i/lf w/lf`, 6 `i/-text` (the declared binaries), 0 CR
+      bytes in scripts/lobiq, daily.sh, findings.sh, gate.tsv; fresh clone on Linux and a
+      `core.autocrlf=true` Windows clone both show `i/lf w/lf` for all 333 text files (m1.1.1).
+- [x] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
       opaque `bash\r` failures. `[C]`
-- [ ] TSV readers strip `\r`, with a CRLF fixture that must parse identically. `[C]`
-- [ ] A test that opens the bundled `.zst` and asserts the record count, so corruption is caught
+      verified-here: one CR injected into `scripts/lobiq` → `CRLF checkout: 1 file(s) … scripts/lobiq`,
+      exit 1; clean tree → `-- line endings: 0 offenders` in 0.34 s; `Repo.LineEndings` 1.3 s (m1.1.2).
+- [x] TSV readers strip `\r`, with a CRLF fixture that must parse identically. `[C]`
+      verified-here: `Text.*` 4/4 (`tests/text_test.cpp`); CRLF `findings.tsv` → `--print` byte-identical
+      and `--check` 7 ok 0 failed, and 3 ok 4 failed once the strip is removed (m1.1.3).
+- [x] A test that opens the bundled `.zst` and asserts the record count, so corruption is caught
       rather than discovered. `[C]`
-- [ ] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
+      verified-here: `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor` — 20,685 messages, walk ends
+      on the last byte; truncated bundle → `the bundled .zst decompressed to nothing` (m1.1.4).
+- [x] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
       first green run recorded in STATUS. `[P]`
+      verified-here: js-yaml parses 6 jobs (`windows` 9 steps), `bash -n` on all six run blocks,
+      `check_cli.sh` exit 0, `ctest -N` 437; STATUS carries `needs-verify:` for the first runner run (m1.1.5).
 
 ### M1.2 The studio's one missing guard: a per-run capability token
 
