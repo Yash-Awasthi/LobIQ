@@ -182,7 +182,16 @@ lobiq exec 2025-12-10 INTC qty=50000
 lobiq exec 2025-12-10 INTC qty=50000 algo=pov pov=0.05
 lobiq exec 2025-12-10 INTC qty=50000 algo=almgren_chriss lambda=0.01 sigma=0.95 eta=2.5e-6 gamma=2.5e-7
 lobiq latency 2025-12-10 INTC twap qty=50000 --points 0,5,50,500
+# the same ladder read as a decision: is colocation worth it, what size keeps shortfall under 2 bp
+lobiq latency 2025-12-10 INTC twap qty=50000 --budget --target-bp 2 --fees 5 --sizes 5000,20000,100000
 ```
+
+`--budget` prints machine rows first (`budget`, `what`, `key`, `symbol`, `value`) and a human block
+on stderr, and answers with `NaN` where the measurement cannot: the latency at which the run stops
+breaking even, the largest latency and the largest order whose shortfall stays under `--target-bp`.
+`--fees` is micro-dollars per share (the venue's `taker_fee`). The arithmetic and the reason `NaN`
+is the honest answer are in docs/METHODS.md "From a ladder to a budget"; the two interpolations are
+`backtest::crossing` and `backtest::largest_under` in `src/backtest/budget.hpp`.
 
 `side=-1` sells (the default) and `side=1` buys. Two risk keys matter and they are not decoration: a
 parent is a position, so `max_position` must be at least `qty` (`lobiq exec` sets it for you), and if

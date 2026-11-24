@@ -766,3 +766,8 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m0.2.2 [measurement] `--fees` is the venue's `taker_fee` in micro-dollars per share and
   the human block converts it to bp of the arrival mid: 20000 micro/share reads as 9.9975 bp on
   QRSIM (mid ≈ $20.005).
+- 2026-11-24 m0.2.3 [x] docs: METHODS "From a ladder to a budget" (the two interpolations, the four
+  NaN cases), STRATEGIES cross-reference, README one-liner | proof: the documented command was run
+  as written — `lobiq synthetic && lobiq latency 2025-01-07 QRSIM twap qty=5000 --points
+  0,5,50,200,500 --budget --target-bp -43 --fees 5 --sizes 1000,5000,20000` → the seven budget rows
+  in the doc, including `largest_size_under_target QRSIM 12245` and `breakeven_us nan` | next: M0.3

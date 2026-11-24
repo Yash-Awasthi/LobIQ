@@ -809,6 +809,11 @@ latencies and draws both curves: PnL for a maker, shortfall for a taker. Its hon
 the maker's edge mostly does not fall off a cliff in the first 5 ms: the fall people expect is mostly
 inventory path, which is why the report prints both panels rather than one number.
 
+`lobiq latency ... --budget --target-bp 2` turns that ladder into a decision: the wire speed at which
+the run stops breaking even, the largest latency and the largest order whose shortfall stays under
+the target, printed as machine rows and then in words, with `nan` where the measurement cannot answer
+rather than the last rung dressed up as a result (docs/METHODS.md "From a ladder to a budget").
+
 ## Not planned
 
 - Live order entry: never. There is no order entry code, and a CI gate keeps it that way.

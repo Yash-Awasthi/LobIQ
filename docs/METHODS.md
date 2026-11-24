@@ -312,6 +312,50 @@ is already losing at zero latency has no edge to lose, and the tool says so inst
 breakeven the ladder never crossed. And a sub-millisecond ladder cannot bend on a day that prints one
 event every 62 ms; the synthetic day does exactly that, a real day at ~36k events/s does not.
 
+**From a ladder to a budget.** A curve says where something is; a desk needs where it crosses
+something. `itch_latency --budget --target-bp Z` answers with two interpolations, both in
+`src/backtest/budget.hpp` and both allocation-free:
+
+- `crossing(x, y, Z)` — the first $x$ where the curve reaches $Z$ along straight lines between the
+  measured points. With $Z=0$ and $y$ = PnL it is the latency at which a maker stops making money.
+  A maker's PnL falls with latency, an execution's shortfall rises with it, and the same routine
+  serves both because it reads the direction rather than assuming one.
+- `largest_under(x, y, Z)` — the largest $x$ whose curve value is still at or under $Z$: the largest
+  order whose shortfall stays inside the target, or the slowest wire that keeps it there.
+
+Neither invents a point outside the measured span, and that is the whole design. `NaN` is printed in
+exactly four cases: the curve is already over the target at the cheapest rung (there is nothing under
+it to report); no rung reaches a target placed beyond the curve; the span is empty or the two axes
+differ in length; or one rung has no number at all, in which case reading across the hole would be
+inventing the very measurement the caller wanted. A tool that answered the last rung in those cases
+would put a decision on a point nobody measured, which is the failure mode this section exists to
+prevent. The ladder's own table is unchanged — the budget rows are added, not substituted.
+
+```
+$ lobiq synthetic && lobiq latency 2025-01-07 QRSIM twap qty=5000 \
+      --points 0,5,50,200,500 --budget --target-bp -43 --fees 5 --sizes 1000,5000,20000
+budget  what     key                               symbol  value
+budget  setting  fees_micro_per_share              -       5
+budget  setting  target_bp                         -       -43
+budget  maker    edge_usd                          QRSIM   -399.71
+budget  maker    breakeven_us                      QRSIM   nan
+budget  exec     is_bps_at_0us                     QRSIM   -42.1161
+budget  exec     largest_latency_us_under_target   QRSIM   nan
+budget  exec     largest_size_under_target         QRSIM   12245
+```
+
+(The synthetic day, measured when this section was written; a negative target is a profit
+requirement, which is why it is the case worth showing here.) Two of those rows carry the units that
+matter. `--fees` is the venue's `taker_fee` in **micro-dollars per share**, the repository's unit, and
+the human block converts it to basis points of the arrival mid: 20,000
+micro-dollars per share reads as 9.9975 bp on a $20.005 mid. `is_bps` is implementation shortfall
+against the arrival mid, so `-42.1161` is a return on that day's drift, not a cost.
+
+What this cannot do yet is the part the ladder cannot either: on a day that prints 16 events a second
+both curves are flat in latency, so `breakeven_us` and `largest_latency_us_under_target` return `nan`
+or the top rung, and only the size axis crosses (`12245` shares, interpolated between the measured
+5,000 and 20,000). A latency crossing needs a real day; see the honest note above.
+
 ## Evaluation
 
 - **Walk-forward.** Every parameter is chosen on train days and scored unchanged on later test
