@@ -205,8 +205,17 @@ a clear error rather than an empty report.
       Not attempted here: the download alone is ~22 h at the single-connection throttle and needs
       GitHub's bandwidth, not this laptop's. Publishing stays image.yml's Pages job: this workflow
       uploads an artifact, deliberately, so there is still one publishing path.
-- [ ] `lobiq findings`: a ledger of claims, each with command, data range, result file and commit;
+- [x] `lobiq findings`: a ledger of claims, each with command, data range, result file and commit;
       `--check` re-runs the synthetic-day claims in CI. `[W]`
+      verified-here: `docs/results/findings.tsv` (7 rows) → `lobiq findings --write` renders
+      `docs/results/findings.md`; `lobiq findings --check` with a store → 7 ok, 0 failed, exit 0; with
+      no store at all → builds `gen_day 7 390 | ingest` itself and still 7 ok in 10.5 s; pointed at a
+      seed-8 store → 3 failed (`replay-book`, `budget-size`, `exec-shortfall`), exit 1;
+      `lobiq findings --nope` → exit 2. `ci.yml` release step runs `findings.sh --check` (js-yaml:
+      13 build steps).
+      deviation: the "data range" column is the data, and the one row whose assertion was too weak
+      (`breakeven_us` matched the table header and survived a mutation) now filters the machine row
+      and asserts the value `nan`, so the seed-8 store can no longer pass it by accident.
 
 ### M0.4 Say what the layers are (documentation, no code)
 
@@ -837,3 +846,11 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   js-yaml parses it (1 job, 11 steps), all seven `run:` blocks pass `bash -n`, and the workflow's own
   assertion (`cat day.tsv`, grep for the page's closing section) passes on a page built here | next:
   m0.3.4
+- 2026-11-24 m0.3.4 [x] `lobiq findings`: the ledger — `docs/results/findings.tsv` with claim, data,
+  result, where, commit and a re-runnable command per row; `--print`, `--write` (renders
+  `docs/results/findings.md`) and `--check`, wired into the CI release step | proof: `--check` with a
+  store → 7 ok, exit 0; without a store → builds `gen_day 7 390 | ingest` itself, 7 ok in 10.5 s;
+  a seed-8 store → 3 failed, exit 1; `--nope` → exit 2 | next: M0.4
+- 2026-11-24 m0.3.4 [defect] the `budget-nan` row asserted `breakeven_us`, which is also a column
+  header in the ladder table, so it passed against a store where the claim was not true. It now
+  filters the machine row (`$3=="breakeven_us"`) and asserts the value `nan`.

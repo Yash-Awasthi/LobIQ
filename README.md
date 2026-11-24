@@ -439,10 +439,17 @@ exposes no hardware performance counters.
   row moves more than ±3 % or a digest changes. The ns/event column beside it is a wall clock from
   the machine named in the file and is deliberately not gated — it moves by more than a hundred
   percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
+- The ledger, `lobiq findings` (`scripts/findings.sh`): every number this repository asserts, with
+  the command that produces it, the file it appears in and the commit at which it was true
+  ([docs/results/findings.md](docs/results/findings.md)). `--check` re-runs the rows measured on the
+  deterministic synthetic day — 7 of them, in about ten seconds, building the day itself when no
+  store is given — and CI fails when one stops reproducing. Pointing it at a store from another
+  seed fails three rows, which is the test of the test.
 
 CI (`.github/workflows/ci.yml`) builds and tests GCC and Clang across the `debug`,
 `release`, `asan`, `ubsan` and `tsan` presets, runs the benchmarks once as a smoke test,
-checks that every app refuses bad arguments (`scripts/check_cli.sh`), runs the security gates
+checks that every app refuses bad arguments (`scripts/check_cli.sh`), re-runs the ledger's
+synthetic-day claims (`scripts/findings.sh --check`), runs the security gates
 (`scripts/security_gates.sh`: no order entry code, no secrets, no shell-outs) and fuzzes the
 ITCH decoder, the JSON tape, the order manager, WebSocket framing and corrupted book
 checkpoints for 60 s each, and

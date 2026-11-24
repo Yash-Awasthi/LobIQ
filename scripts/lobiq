@@ -102,6 +102,9 @@ Other:
   lobiq today [DAY] [--days N]     the newest day Nasdaq has published, fetched and replayed end to end
                                    into reports/today-DATE/ (index.html, summary.csv, log.txt). DAY
                                    defaults to the newest day on the server, probed by HEAD request
+  lobiq findings [--check]         the ledger: every number the repository asserts, with the command
+                                   that produces it and the commit where it was true; --check re-runs
+                                   the synthetic-day rows and fails when one stops reproducing
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -353,6 +356,10 @@ gate)
     command -v valgrind >/dev/null ||
         die "lobiq gate needs valgrind (it counts instructions, not wall clock): apt-get install -y valgrind"
     exec "$root/scripts/bench_gate.sh" "$(dirname "$bin")" "${1:---check}"
+    ;;
+
+findings)
+    exec "$root/scripts/findings.sh" "${1:---print}"
     ;;
 
 today)
