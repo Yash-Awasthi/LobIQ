@@ -311,10 +311,18 @@ drift.
 only surviving bugs are the ones found outside CI.
 **Done when.** A crash is a committed regression input.
 
-- [ ] `-artifact_prefix=` into a workspace path, uploaded as a CI artifact on failure. `[C]`
-- [ ] On a crash: the input goes to `fuzz/corpus/<fuzzer>/` with a `TEST()` that replays it. `[C]`
-- [ ] Weekly 10-minute-per-fuzzer run with the corpus cached between runs, and the totals recorded
+- [x] `-artifact_prefix=` into a workspace path, uploaded as a CI artifact on failure. `[C]`
+      verified-here: forced crash wrote `crash-b5e4517c…` into the artifact directory; the upload step
+      runs only on failure; fuzz job parses as 7 steps (m1.4.1).
+- [x] On a crash: the input goes to `fuzz/corpus/<fuzzer>/` with a `TEST()` that replays it. `[C]`
+      verified-here: `Fuzz.<fuzzer>.Corpus` (`-runs=0`); a committed crashing input failed
+      `ctest -R Fuzz.tape` with `libFuzzer: deadly signal`, and is not registered when the corpus is
+      empty (m1.4.2).
+- [x] Weekly 10-minute-per-fuzzer run with the corpus cached between runs, and the totals recorded
       in `docs/exec/SECURITY.md`. `[P]`
+      verified-here: `.github/workflows/fuzz-weekly.yml` (Mondays 04:17 UTC, 600 s default, corpus
+      cached, 90-day artifacts) parses and every run block passes `bash -n`; local 60 s totals for all
+      five fuzzers are in SEC-G4b. needs-verify: the first scheduled run (m1.4.3).
 
 ### M1.5 Publish the evidence the v1.8 work only asserts
 
