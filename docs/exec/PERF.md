@@ -2,6 +2,36 @@
 
 Machine and conditions: HW.md. Each entry: id, what, before -> after, command or file, commit.
 
+## Which numbers are gated, and how stable each one is (2026-11-24)
+
+Five measurement commands compare against a threshold; two publish and do not compare. The
+distinction is the point: a retired-instruction count reproduces to 1e-5, a wall clock on a shared box
+does not reproduce to 1e-1, and a threshold on the second one fails for reasons nobody can act on.
+
+| Gate | Measures | Threshold | Runs | Where | Cost |
+|---|---|---|---|---|---|
+| `scripts/bench_gate.sh --check` | retired instructions per tool run (cachegrind, `--cache-sim=no`) and each tool's own digest | ±1 % per row, digest must not change | every PR (`perf-gate`), `scripts/verify.sh`, `make gate` | 4 min, one thread |
+| `scripts/perf_gate.sh <base> <head>` | the same ten hot paths, base worktree against head | ±1 % | every PR | 13 min |
+| `scripts/bench_gate.sh --noise` | the same ten rows, five runs each | interquartile range ≤ 2 % of the median | weekly (`perf-weekly.yml`), `make noise` | 30 min |
+| `docs/results/gate.md` ns/event | wall clock per event, median of N runs | **not gated** — published with the machine that produced it | with every `--write` | included above |
+| `scripts/bench_max.sh` | peak throughput, turbo on | **not gated** — power and thermal limited | bare metal, by hand | an hour |
+
+Measured here (container on WSL2, GCC 13.3, one thread, 2026-11-24):
+
+- The instruction gate's own repeatability, `--noise` over five runs of all ten rows: IQR **0.00 %** on
+  nine rows and **0.02 %** on `pm_live:replay` (the one row whose count moves at all, by ~0.04 %
+  between sessions). The 1 % threshold is therefore about 25x the widest movement observed, where the
+  previous 3 % was about 14x.
+- The timed column is not a gate for a measured reason: three runs of `book_replay:tick` on this one
+  box spanned 223.7-942.8 ns/event (+126 %). It is in `gate.md` with the governor, turbo and THP state
+  printed beside it, and it is absent from `gate.tsv` so no `--check` can read it.
+- Turbo-off is a bare-metal requirement. A container has no `intel_pstate`, so the generated header
+  says `turbo unknown` rather than claiming a condition it did not meet.
+
+Rule: a threshold on a number that moves by more than half of itself is a flake generator. Re-baseline
+with `scripts/bench_gate.sh <build> --write` only with the change, its reason and the before/after in
+the same commit, and expect the guard to hold at ±1 % for every other row.
+
 ## Build (2026-10-10)
 
 - P1 Clean build, ccache off, 20 jobs: release 36.1 s -> 32.6 s; native (LTO) 25.6 s -> 23.7 s (d16c31c).

@@ -98,7 +98,8 @@ Other:
   lobiq studio [--port N]          web UI on localhost: run all of the above, leaderboard, book viewer
   lobiq gate [--check]             every tool on one bounded workload: instructions per run, the tool's
                                    own digest where it prints one, and a published ns/event. --check
-                                   compares with docs/results/gate.tsv and fails ±3%; --write re-baselines
+                                   compares with docs/results/gate.tsv and fails ±1%; --write re-baselines.
+                                   --noise re-measures five times and fails on a 2% IQR
   lobiq today [DAY] [--days N]     the newest day Nasdaq has published, fetched and replayed end to end
                                    into reports/today-DATE/ (index.html, summary.csv, log.txt). DAY
                                    defaults to the newest day on the server, probed by HEAD request

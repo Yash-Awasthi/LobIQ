@@ -1,0 +1,53 @@
+name: perf-weekly
+
+# Is the instruction gate quieter than its own threshold? `bench_gate.sh --check` fails a row that
+# moves more than ±1%, which is only meaningful if the same row reproduces to much less than 1% when
+# nothing changed. Cachegrind is deterministic in principle, so this job measures the gate itself:
+# five runs per row, the interquartile range of the retired-instruction counts, and a failure above
+# 2%. A box too noisy to gate on says so here instead of producing a green tick on a shared runner.
+#
+# It is weekly rather than per-PR because it is five times the work of the gate, and the answer only
+# changes when the machine or the tool does.
+
+on:
+  schedule:
+    - cron: '43 4 * * 2'  # Tuesdays, 04:43 UTC, the day after the fuzz run
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: instruction measurements per row
+        default: '5'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-weekly
+  cancel-in-progress: false
+
+jobs:
+  noise:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      RUNS: ${{ inputs.runs || '5' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-perf-gate-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-perf-gate-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y valgrind
+      - name: build every tool the gate measures
+        run: |
+          tools="gen_day ingest checkpoint book_replay itch_backtest itch_mlofi itch_hawkes itch_surveil itch_bestex pm_live"
+          cmake --preset release && cmake --build build/release --target $tools
+      - name: five runs per row, IQR over 2% fails
+        run: scripts/bench_gate.sh build/release --noise | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: the same rows still match the published baseline
+        run: scripts/bench_gate.sh build/release --check

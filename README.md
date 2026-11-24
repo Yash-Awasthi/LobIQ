@@ -12,7 +12,7 @@ Before the list, which layer is the point. There are three, and only the first o
 - **Core** — the engines and the numbers they hit: a 41 ns order-book update, a full Nasdaq day
   replayed and hash-checked at 114-121M messages/s, a deterministic matching engine, a simulated
   venue, pre-trade risk and an order manager, all under a gate that fails CI when a tool's
-  instructions move by 3%. Everything below exists to give this layer something to compute, and to
+  instructions move by 1%. Everything below exists to give this layer something to compute, and to
   make its numbers checkable by a stranger.
 - **Models** — the finance: OFI and the micro-price, the value of queue position, GARCH and HAR,
   Hawkes flow, HMM regimes, ridge alpha with conformal intervals, options, execution schedules and
@@ -127,7 +127,7 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **10** | names in `CMakePresets.json` |
-| source lines | **38863** | `git ls-files` over first-party sources |
+| source lines | **39023** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
@@ -500,7 +500,9 @@ counters.
 - The gate, `lobiq gate` (`scripts/bench_gate.sh`): ten tools on one bounded workload, with
   cachegrind instructions per run and the tool's own digest where it prints one (`book_replay`'s
   BBO hash per symbol, `pm_live`'s `decision_hash`). CI runs `lobiq gate --check` and fails when a
-  row moves more than ±3 % or a digest changes. The ns/event column beside it is a wall clock from
+  row moves more than ±1 % or a digest changes. `scripts/bench_gate.sh --noise` checks the gate
+  itself — five runs per row, fail above a 2 % interquartile range — so a machine too noisy to gate
+  on says so instead of producing a green tick. The ns/event column beside it is a wall clock from
   the machine named in the file and is deliberately not gated — it moves by more than a hundred
   percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
 - The ledger, `lobiq findings` (`scripts/findings.sh`): every number this repository asserts, with
