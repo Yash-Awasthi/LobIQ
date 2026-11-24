@@ -859,3 +859,12 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   one-line intro and the six bullets, links METHODS, and names the negative result the models layer
   ends in (`grep -n "which layer is the point" README.md` → one hit; the six bullets unchanged) |
   next: m0.4.2
+- 2026-11-24 m0.4.2 [x] `docs/FIRMS.md`: the stack table became a comparison with four statements per
+  stage — what the firms describe, what this implements, the measured number with its source, and what
+  it does not do | proof: nine rows, seven pipe-fields each (`awk -F'|'` NF=7); every number traced to
+  `docs/exec/PERF.md` R1/R2/R10/R11/R13/R15/R17 or to a file named in the row; rows with no number say
+  "unmeasured" (features runtime, RL, realism scorecard) | next: m0.4.3
+- 2026-11-24 m0.4.2 [defect] README said "348 tests" in two places. Measured in the release tree:
+  `ctest -N` → 431 entries, the test binary → 417 GoogleTest cases (416 run, 1 skipped). Both places
+  now say what was measured, and the stale "344 under the sanitizers" number is replaced by what the
+  sanitizer presets actually do (they drop the counter-dependent tests).
