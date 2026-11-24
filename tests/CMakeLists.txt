@@ -45,3 +45,7 @@ if(NODE_EXECUTABLE)
   add_test(NAME Studio.Viz COMMAND ${NODE_EXECUTABLE} ${PROJECT_SOURCE_DIR}/studio/test_viz.mjs)
 endif()
 add_test(NAME LobiqCli.SyntheticDay COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/lobiq_cli.sh $<TARGET_FILE_DIR:itch_backtest>)
+
+# It explains nine later failures at once and names the file they came from.
+add_test(NAME Repo.LineEndings COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${PROJECT_SOURCE_DIR}/cmake/check_line_endings.cmake)
+set_tests_properties(Repo.LineEndings PROPERTIES TIMEOUT 60)
