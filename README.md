@@ -505,6 +505,10 @@ counters.
   on says so instead of producing a green tick. The ns/event column beside it is a wall clock from
   the machine named in the file and is deliberately not gated — it moves by more than a hundred
   percent between runs. Table and provenance: [docs/results/gate.md](docs/results/gate.md).
+- Cache and branch behaviour of the same three loops, from cachegrind's simulator rather than a PMU, so
+  it runs in the container: [docs/results/cache-sim.md](docs/results/cache-sim.md) (`scripts/cache_sim.sh`).
+  Its branch column agrees with the bare-metal counters in PERF R11 to within 6%; its LLC column does
+  not, and the file says which of the two to quote.
 - The ledger, `lobiq findings` (`scripts/findings.sh`): every number this repository asserts, with
   the command that produces it, the file it appears in and the commit at which it was true
   ([docs/results/findings.md](docs/results/findings.md)). `--check` re-runs the rows measured on the
