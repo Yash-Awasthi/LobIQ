@@ -879,3 +879,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   *.png *.gz *.pdf`), `*.tsv -text` for byte-exact data | proof: `git ls-files --eol | grep -v i/lf`
   → exactly the 6 declared binaries (2 `.zst`, 4 `.png`), nothing else; `git check-attr text eol
   binary` on a script, a TSV, a PNG and a `.zst` matches the declarations | next: m1.1.2
+- 2026-11-24 m1.1.1 [defect] the three shell scripts added in Phase 0 (and `bench_gate.sh` from
+  before it) were committed mode 644 — a fresh clone answered "Permission denied". Fixed in the index
+  with `git update-index --chmod=+x`; `git ls-files -s scripts/` now lists only `demo/index.html` and
+  `gate_rows.tsv` without the executable bit.
+- 2026-11-24 m1.1.1 [x] fresh-clone proof, both operating systems: container clone of the working
+  tree → `git ls-files --eol | grep -v i/lf` lists only the 6 declared binaries, `tr -dc '\r'` finds 0
+  CR bytes in `scripts/daily.sh`, `scripts/lobiq`, `scripts/findings.sh` and `docs/results/gate.tsv`,
+  and `check_cli.sh` + `findings.sh --check` run green from the clone. Windows clone into
+  `C:/tmp/lobiq-win` with `core.autocrlf=true` → `git ls-files --eol` reports `i/lf w/lf` for all 333
+  text files, 0 CR bytes in the same four files: the reported defect (Windows checkout of a Windows
+  repository into a broken suite) is the one this fixes.
