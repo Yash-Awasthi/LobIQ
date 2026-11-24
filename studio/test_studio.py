@@ -509,8 +509,12 @@ class Lifecycle(unittest.TestCase):
         stream = urllib.request.urlopen(BASE + f"/api/jobs/{jid}/stream", timeout=30)
         stream.readline()  # one event, then hang up the way a closing tab does
         stream.close()
+        left_at = time.time()
         v = self.wait_stopped(jid)
         self.assertFalse(v["running"], "the run outlived its reader")
+        # And promptly: a run noticed only at the next keepalive is a run whose reader left a quarter
+        # of a minute ago. This bound is what turned a real flake into a red test.
+        self.assertLess(time.time() - left_at, 5.0, "the run took the keepalive's time to notice")
         self.assertEqual(v["stopped"], "the reader disconnected")
         self.assertIn("stopped: the reader disconnected", "\n".join(v["lines"]))
 
