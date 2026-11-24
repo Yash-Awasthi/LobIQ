@@ -77,10 +77,15 @@ jobs:
           base=$(git merge-base HEAD origin/master)
           [ "$GITHUB_EVENT_NAME" = push ] && base=$(git rev-parse HEAD^1)
           git worktree add "$RUNNER_TEMP/base" "$base"
+          # every binary named in scripts/gate_rows.tsv, in both trees
+          tools="gen_day ingest checkpoint book_replay itch_backtest itch_mlofi itch_hawkes itch_surveil itch_bestex pm_live"
           for d in . "$RUNNER_TEMP/base"; do
-            (cd "$d" && cmake --preset release && cmake --build build/release --target book_study book_replay pm_live gen_day ingest)
+            (cd "$d" && cmake --preset release && cmake --build build/release --target $tools)
           done
-      - run: scripts/perf_gate.sh "$RUNNER_TEMP/base/build/release" build/release
+      - name: hot paths against the base worktree
+        run: scripts/perf_gate.sh "$RUNNER_TEMP/base/build/release" build/release
+      - name: every tool against the published table
+        run: scripts/bench_gate.sh build/release --check
 
   gates:
     runs-on: ubuntu-24.04

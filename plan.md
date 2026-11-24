@@ -115,7 +115,13 @@ moves, and the README links it with one sentence.
       10 rows, every row +0.00 %, exit 0, 12m56s; `perf_gate.sh build/release build/head` with
       `head/apps/itch_bestex` replaced by a stub → that row −99.61 %, exit 1. `bench_gate.sh --check`
       after the same refactor → exit 0 with the published counts unchanged.
-- [ ] Wire `--check` into the `perf-gate` CI job; keep the job inside its 60-minute timeout. `[P]`
+- [x] Wire `--check` into the `perf-gate` CI job; keep the job inside its 60-minute timeout. `[P]`
+      verified-here: `.github/workflows/ci.yml` perf-gate builds every app named in
+      `scripts/gate_rows.tsv` in both trees and runs `perf_gate.sh <base> build/release` then
+      `bench_gate.sh build/release --check`; YAML parses (`js-yaml`), timeout stays 60. Measured
+      budget, one thread: 10-target build 1m31s ×2 trees, `perf_gate` 12m56s, `bench_gate --check`
+      8m10s → ~24 min. `book_study` left the target list: neither script measures it now.
+      needs-verify: the job itself has not run on a GitHub runner from this shell.
 - [ ] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
 
 ### M0.2 `lobiq budget`: make a past measurement decide something today
@@ -713,3 +719,8 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m0.1.3 [deviation] the old 3-row matrix included `book_study`; the plan's 10 rows do not,
   so `book_study` is no longer instruction-gated by either script. Its cost is covered by the
   `book_replay` rows, which replay the same book over the same messages.
+- 2026-11-24 m0.1.4 [x] perf-gate job now builds the 10 tools in both trees and runs both gates |
+  proof: YAML parses (`js-yaml`, 5 jobs, timeout 60); 10-target build 1m31s, perf_gate 12m56s,
+  bench_gate --check 8m10s → ~24 min of the 60-minute budget | next: m0.1.5
+- 2026-11-24 m0.1.4 [needs-verify] the workflow has not been exercised on a GitHub runner here; the
+  two scripts it calls were run locally with the same arguments, not the job.
