@@ -7,6 +7,21 @@
 **LobIQ** (limit order book intelligence) is a low-latency market-data, surveillance and trading
 system in C++23, with no framework underneath, driven by one command, `lobiq`, in six parts:
 
+Before the list, which layer is the point. There are three, and only the first one is the point:
+
+- **Core** — the engines and the numbers they hit: a 41 ns order-book update, a full Nasdaq day
+  replayed and hash-checked at 114-121M messages/s, a deterministic matching engine, a simulated
+  venue, pre-trade risk and an order manager, all under a gate that fails CI when a tool's
+  instructions move by 3%. Everything below exists to give this layer something to compute, and to
+  make its numbers checkable by a stranger.
+- **Models** — the finance: OFI and the micro-price, the value of queue position, GARCH and HAR,
+  Hawkes flow, HMM regimes, ridge alpha with conformal intervals, options, execution schedules and
+  implementation shortfall, the deflated Sharpe. Each is a formula in
+  [docs/METHODS.md](docs/METHODS.md) with a test that fails when the formula is wrong, and most end
+  in a negative or a small result: the maker test below loses money on every symbol and every day.
+- **Apps** — the `lobiq` CLI, the studio, the Polymarket paper stack, the dated reports. Thin on
+  purpose: they run the other two layers on data the reader can point at.
+
 - **Nasdaq TotalView-ITCH**, replayed from disk through an order-by-order book, a
   deterministic matching engine and an event-driven backtest.
 - **A live prediction-market exchange** (Polymarket's public order-book stream), read by a

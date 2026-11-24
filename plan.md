@@ -854,3 +854,8 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m0.3.4 [defect] the `budget-nan` row asserted `breakeven_us`, which is also a column
   header in the ladder table, so it passed against a store where the claim was not true. It now
   filters the machine row (`$3=="breakeven_us"`) and asserts the value `nan`.
+- 2026-11-24 m0.4.1 [x] README: a three-layer block above the feature list (core → models → apps),
+  saying which layer is the point and that nothing is deleted | proof: the block sits between the
+  one-line intro and the six bullets, links METHODS, and names the negative result the models layer
+  ends in (`grep -n "which layer is the point" README.md` → one hit; the six bullets unchanged) |
+  next: m0.4.2
