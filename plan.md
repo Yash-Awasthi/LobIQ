@@ -109,7 +109,12 @@ moves, and the README links it with one sentence.
       needs-verify: turbo was `unknown` (WSL2, no `intel_pstate`), so the "turbo off" half of the
       column's contract is stated in the doc but not satisfied by this measurement; it needs the
       bare-metal reference box.
-- [ ] `scripts/perf_gate.sh`: matrix 3 → 10 workloads, same ±3 % rule and base-vs-head worktree. `[P]`
+- [x] `scripts/perf_gate.sh`: matrix 3 → 10 workloads, same ±3 % rule and base-vs-head worktree. `[P]`
+      verified-here: rows moved to `scripts/gate_rows.tsv` (shared with `bench_gate.sh`,
+      `wc -l` → 10) so the two matrices cannot drift; `perf_gate.sh build/release build/release` →
+      10 rows, every row +0.00 %, exit 0, 12m56s; `perf_gate.sh build/release build/head` with
+      `head/apps/itch_bestex` replaced by a stub → that row −99.61 %, exit 1. `bench_gate.sh --check`
+      after the same refactor → exit 0 with the published counts unchanged.
 - [ ] Wire `--check` into the `perf-gate` CI job; keep the job inside its 60-minute timeout. `[P]`
 - [ ] `lobiq gate [--check]`, and a README line in *Tests*. `[C]`
 
@@ -698,3 +703,13 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m0.1.2 [needs-verify] turbo is `unknown` here (WSL2 has no `intel_pstate`), so the
   column's "turbo off" contract is stated but unmet by this machine; the doc prints what it found
   rather than assuming. The counts in the same table are unaffected.
+- 2026-11-24 m0.1.3 [x] `perf_gate.sh` gated on the same 10 rows as the gate table, read from one
+  shared `scripts/gate_rows.tsv` | proof: identity run `perf_gate.sh build/release build/release` →
+  10 rows all +0.00 %, exit 0; stub head → `itch_bestex` −99.61 %, exit 1; `bench_gate.sh --check`
+  after the refactor → exit 0 | next: m0.1.4
+- 2026-11-24 m0.1.3 [defect] `perf_gate.sh`'s `ir()` passed no stdin, so the ingest row inherited the
+  row list as its input and exited 1 (`perf_gate: ... exited 1; refusing to compare a failed run`).
+  Fixed: the loop reads on fd 3 and every measured run gets `/dev/null` or `day.bin` as stdin.
+- 2026-11-24 m0.1.3 [deviation] the old 3-row matrix included `book_study`; the plan's 10 rows do not,
+  so `book_study` is no longer instruction-gated by either script. Its cost is covered by the
+  `book_replay` rows, which replay the same book over the same messages.

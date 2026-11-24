@@ -1,0 +1,10 @@
+book_replay:tick	@BUILD@/apps/book_replay @STORE@ tick
+book_replay:map	@BUILD@/apps/book_replay @STORE@ map
+ingest	@BUILD@/apps/ingest @STORE2@
+itch_backtest:twap	@BUILD@/apps/itch_backtest @STORE@ QRSIM twap qty=5000 max_position=5000
+itch_backtest:avellaneda_stoikov	@BUILD@/apps/itch_backtest @STORE@ QRSIM avellaneda_stoikov
+itch_mlofi	@BUILD@/apps/itch_mlofi @STORE@ QRSIM
+itch_hawkes	@BUILD@/apps/itch_hawkes --train @STORE@ --test @STORE@ --symbols 1
+itch_surveil	@BUILD@/apps/itch_surveil @STORE@
+itch_bestex	@BUILD@/apps/itch_bestex @STORE@
+pm_live:replay	@BUILD@/apps/pm_live --replay @SAMPLE@

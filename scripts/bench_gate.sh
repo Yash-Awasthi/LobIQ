@@ -31,19 +31,12 @@ S=$tmp/store
 sample=data/sample/pm-20261009T1600-20min
 
 # Bounded inputs only: one synthetic day (a few million messages) and the 20-minute bundled recording,
-# so the whole matrix stays inside a few minutes of cachegrind and people keep running it.
-ops() {
-    printf '%s\n' \
-        "book_replay:tick|$build/apps/book_replay $S tick" \
-        "book_replay:map|$build/apps/book_replay $S map" \
-        "ingest|$build/apps/ingest $tmp/store2" \
-        "itch_backtest:twap|$build/apps/itch_backtest $S QRSIM twap qty=5000 max_position=5000" \
-        "itch_backtest:avellaneda_stoikov|$build/apps/itch_backtest $S QRSIM avellaneda_stoikov" \
-        "itch_mlofi|$build/apps/itch_mlofi $S QRSIM" \
-        "itch_hawkes|$build/apps/itch_hawkes --train $S --test $S --symbols 1" \
-        "itch_surveil|$build/apps/itch_surveil $S" \
-        "itch_bestex|$build/apps/itch_bestex $S" \
-        "pm_live:replay|$build/apps/pm_live --replay $sample"
+# so the whole matrix stays inside a few minutes of cachegrind and people keep running it. The rows
+# themselves live in scripts/gate_rows.tsv, shared with perf_gate.sh so the two matrices cannot drift.
+rows=$(dirname "$0")/gate_rows.tsv
+ops() {  # name<TAB>command, with the build/store/sample paths filled in
+    sed -e "s|@BUILD@|$build|g" -e "s|@STORE@|$S|g" -e "s|@STORE2@|$tmp/store2|g" \
+        -e "s|@SAMPLE@|$sample|g" "$rows"
 }
 
 prep() {  # a row that writes to a fixed path needs that path clean each time the row is run
@@ -144,7 +137,7 @@ run_all() {  # writes name<TAB>instr<TAB>events<TAB>hash to $1 and the table to 
     local out=$1 table=$2 name cmd instr events hash ns nsmed per count=0
     : >"$out"
     printf '| workload | instructions | events | instr/event | ns/event† | digest |\n|---|---|---|---|---|---|\n' >"$table"
-    while IFS='|' read -r name cmd; do
+    while IFS=$'\t' read -r name cmd; do
         [ -n "$name" ] || continue
         # shellcheck disable=SC2086
         prep "$name"; measure "$name" $cmd
