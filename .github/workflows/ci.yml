@@ -15,22 +15,50 @@ concurrency:
 
 jobs:
   build:
+    name: ${{ matrix.name }} / ${{ matrix.preset }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      # Two questions, two rows of the matrix. Conformance: the floor compilers the README promises
+      # (GCC 13, Clang 18) on release plus every sanitizer preset, and the newest pair (gcc-14, clang-20)
+      # on release and debug — debug on the newest pair only, to bound CI minutes. A second
+      # compiler is where a stray extension shows up, not the first: clang caught a GCC-only constexpr
+      # std::nan("") in tests/budget_test.cpp on the first run of this matrix.
+      #
+      # Ubuntu 24.04 has no gcc-15 package, so "current stable GCC" is gcc-14 here and the reason is
+      # stated rather than papered over with a PPA nobody audited. Clang 20 comes from the image's own
+      # repositories. GCC 15 and Clang 21 appear in README as hand measurements on the Arch box, which
+      # is a different claim from a job that runs on every pull request.
       matrix:
-        cxx: [g++, clang++]
-        preset: [debug, release, asan, ubsan, tsan]
+        include:
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: release}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: asan}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: ubsan}
+          - {name: gcc-13, cc: gcc-13, cxx: g++-13, pkgs: 'g++-13', preset: tsan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: release}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: asan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: ubsan}
+          - {name: clang-18, cc: clang-18, cxx: clang++-18, pkgs: 'clang-18', preset: tsan}
+          - {name: gcc-14, cc: gcc-14, cxx: g++-14, pkgs: 'g++-14', preset: release}
+          - {name: gcc-14, cc: gcc-14, cxx: g++-14, pkgs: 'g++-14', preset: debug}
+          - {name: clang-20, cc: clang-20, cxx: clang++-20, pkgs: 'clang-20', preset: release}
+          - {name: clang-20, cc: clang-20, cxx: clang++-20, pkgs: 'clang-20', preset: debug}
     env:
+      CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-${{ runner.os }}-${{ matrix.cxx }}-${{ hashFiles('vcpkg.json') }}
-          restore-keys: vcpkg-${{ runner.os }}-${{ matrix.cxx }}-
+          key: vcpkg-${{ runner.os }}-${{ matrix.name }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-${{ matrix.name }}-
+      - name: the compiler this job is about
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.pkgs }}
+          ${{ matrix.cxx }} --version | head -1
       - run: |
           echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
           sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master

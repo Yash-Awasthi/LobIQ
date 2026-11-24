@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <limits>
 #include <span>
 
 #include "backtest/budget.hpp"
@@ -106,8 +107,10 @@ TEST(Budget, ZeroWidthIntervalDoesNotDivideByZero) {
 
 TEST(Budget, ACurveWithAHoleAnswersNothing) {
     // A tool that printed no shortfall for one rung leaves NaN in the curve. Reading across the hole
-    // would invent the point the caller asked to have measured.
-    constexpr std::array<double, 3> y{1.0, std::nan(""), 9.0};
+    // would invent the point the caller asked to have measured. quiet_NaN is the constexpr spelling:
+    // std::nan("") is a library call, and GCC folds it inside a constant expression where Clang does
+    // not (which is why the compiler matrix exists).
+    constexpr std::array<double, 3> y{1.0, std::numeric_limits<double>::quiet_NaN(), 9.0};
     EXPECT_TRUE(std::isnan(crossing(kSize, y, 5.0)));
     EXPECT_TRUE(std::isnan(largest_under(kSize, y, 5.0)));
 }
