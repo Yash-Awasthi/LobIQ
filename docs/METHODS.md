@@ -289,6 +289,26 @@ it, and `kill_loss` (micro-dollars, $5,000 by default) may stop it part way. The
 it was killed rather than completed, and the execution numbers describe a stopped schedule. The
 `rejects_by` line separates the reasons: killed, position, size, collar, throttle.
 
+## Two microbenchmarks with a question behind them
+
+`bench/endian_bench.cpp` and `bench/fork_bench.cpp` exist to answer two questions that come up every
+time a synthetic world is proposed, and both are cheap to re-ask:
+
+| what | command | measured (dev container, 24 MiB L3, ASLR on) |
+|---|---|---|
+| a big-endian 32-bit load, the unit the ITCH decoder is built from | `lobiq_bench --benchmark_filter=BM_LoadBe32` | **0.56 ns** |
+| one 10k-order book state (869 kB) copied | `--benchmark_filter=BM_Fork/10000` | **120 µs**, 6.7 GiB/s |
+| the same state forked by `fork()` instead of copy | `--benchmark_filter=BM_ProcessFork` | **8.5 ms** wall, 4.6 ms CPU |
+| 50 such books copied | `--benchmark_filter=BM_ForkMulti/10000` | **24.6 ms** |
+| 50 books, child writes to every book after the fork | `BM_ProcessFork/1` | **7.9 ms** wall |
+
+The first row is a floor, not a result: the decoder is allowed to spend half a nanosecond per field
+because that is what the machine charges for it. The rest is the answer to "fork the world per
+episode". Copying a 50-symbol state costs 24.6 ms; `fork()` costs 8.5 ms, and touching every book in
+the child costs nothing extra because copy-on-write hands it fresh pages per book rather than per
+byte. That is why RL self-play forks a process instead of cloning books, and how expensive the
+choice actually is.
+
 ## Implementation shortfall and the latency ladder
 
 For a run whose fills net out, with $Q$ shares traded, $P_0$ the mid at the first event at or after

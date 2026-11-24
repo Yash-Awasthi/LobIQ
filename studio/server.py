@@ -213,6 +213,24 @@ def find_bash():
 BASH = find_bash()
 
 
+def bash_problem():
+    """None if `BASH` can run a script, else one line naming it and what to do about it.
+
+    scripts/lobiq is a bash script, so on Windows the studio needs Git Bash: without it the first run
+    dies inside subprocess with a FileNotFoundError, which reads as a studio bug rather than a missing
+    prerequisite. On POSIX a missing bash is rarer but the sentence is the same shape.
+    """
+    try:
+        r = subprocess.run([BASH, "-c", "exit 0"], capture_output=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        return f"cannot run {BASH} ({e}); " + (
+            "install Git for Windows, which brings bash.exe, and put it on PATH"
+            if os.name == "nt" else "install bash")
+    if r.returncode != 0:
+        return f"{BASH} exited {r.returncode} on a trivial script; the studio needs a working bash"
+    return None
+
+
 def run_lobiq(args, timeout=None):
     return subprocess.run([BASH, LOBIQ, *args], cwd=ROOT, capture_output=True, text=True,
                           timeout=timeout)
@@ -692,6 +710,11 @@ class Handler(BaseHTTPRequestHandler):
                 raise BadRequest("send a JSON object")
             p = self.path
             if p == "/api/jobs":
+                broken = bash_problem()
+                if broken:
+                    # A job that cannot start is better refused than half-started: the 503 says which
+                    # shell is missing, and the page shows it as the run's error.
+                    return self._send(503, {"error": broken})
                 return self._json(201, start_job(body).view())
             m = re.match(r"^/api/jobs/(\d+)/cancel$", p)
             if m:
@@ -804,6 +827,10 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.snapshot:
         return snapshot(a.snapshot, a.demo)
+    broken = bash_problem()
+    if broken:
+        print(f"studio: {broken}", file=sys.stderr, flush=True)
+        return 2
     srv = ThreadingHTTPServer((a.bind, a.port), Handler)
     srv.daemon_threads = True
     print(f"lobiq studio on http://127.0.0.1:{srv.server_address[1]}/  (data {DATA}, Ctrl-C stops)", flush=True)

@@ -1053,3 +1053,21 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   pass `bash -n`, and the local 60 s run of all five fuzzers in the dev container exited 0 with zero
   artifact files (itch 7,635,108 execs, tape 106,232, oms 180,979, ws 254,269, book_load 39,026;
   recorded in `docs/exec/SECURITY.md`). The first scheduled run is needs-verify: no runner reachable.
+- 2026-11-24 m1.6.1 [x] the studio says which shell is missing instead of dying inside `subprocess`:
+  `bash_problem()` runs `bash -c 'exit 0'`, `main()` refuses to start and names Git Bash on Windows,
+  and `POST /api/jobs` answers 503 with the same sentence | proof: `python3 studio/test_studio.py` 47
+  tests OK (5 skipped); with `server.BASH` pointed at `/nonexistent/bash-for-this-test` the page's run
+  request gets 503 naming that path; mutation making `broken = None` → `MissingBash` 1 error |
+  next: m1.6.2
+- 2026-11-24 m1.6.2 [x] the itch RTL model is in the local suite, not only in CI: the top-level tree
+  adds `fpga/` when it finds verilator and otherwise registers `itch_rtl` disabled, so the case count
+  is the same everywhere | proof: with verilator 5.020 installed, `ctest -N` 439 and `itch_rtl` passes
+  in 1.07 s next to the C++ tests; with `-DLOBIQ_FPGA=OFF`, `ctest -N` is also 439 and lists
+  `itch_rtl (Disabled)`; `fpga/CMakeLists.txt` drops `-Werror` for the verilated sources only, because
+  5.020's `verilated_funcs.h` trips unused-parameter | next: m1.6.3
+- 2026-11-24 m1.6.3 [x] `bench/endian_bench.cpp` and `bench/fork_bench.cpp` are documented rather than
+  deleted: `docs/METHODS.md` "Two microbenchmarks with a question behind them" gives each number, its
+  command and the decision it informs | proof: `lobiq_bench --benchmark_filter=BM_LoadBe32` 0.56 ns,
+  `BM_Fork/10000` 120 µs (6.7 GiB/s, 869 kB state), `BM_ForkMulti/10000` 24.6 ms,
+  `BM_ProcessFork` 8.5 ms wall / 4.6 ms CPU and 7.9 ms when the child writes to all 50 books |
+  next: M1.5
