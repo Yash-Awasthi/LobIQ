@@ -135,7 +135,8 @@ check)
     block_md >"$root/.facts.want"
     fail=0
     for f in README.md STATUS.md; do
-        grep -q "$begin" "$f" || continue
+        # A missing block is drift too: deleting the markers would otherwise pass by being unchecked.
+        grep -q "$begin" "$f" || { echo "repo_facts: $f has no facts block" >&2; fail=1; continue; }
         awk -v b="$begin" -v e="$end" 'index($0, b) { on = 1 } on { print } index($0, e) { on = 0 }' "$f" >"$root/.facts.have"
         if ! diff -q "$root/.facts.want" "$root/.facts.have" >/dev/null; then
             echo "repo_facts: the block in $f is stale:" >&2

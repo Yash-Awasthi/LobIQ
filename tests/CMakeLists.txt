@@ -61,3 +61,7 @@ endif()
 # It explains nine later failures at once and names the file they came from.
 add_test(NAME Repo.LineEndings COMMAND ${CMAKE_COMMAND} -DSRC=${PROJECT_SOURCE_DIR} -P ${PROJECT_SOURCE_DIR}/cmake/check_line_endings.cmake)
 set_tests_properties(Repo.LineEndings PROPERTIES TIMEOUT 60)
+# The same argument for counts: README and STATUS carry a block that scripts/repo_facts.sh writes, and
+# this is what makes a hand-edited number a red test rather than a review note.
+add_test(NAME Repo.Facts COMMAND ${PROJECT_SOURCE_DIR}/scripts/repo_facts.sh --build ${CMAKE_BINARY_DIR} --check)
+set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120)

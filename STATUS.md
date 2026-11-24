@@ -23,7 +23,7 @@ tag publishes a release with Linux binaries.
 <!-- facts:begin (scripts/repo_facts.sh --write) -->
 | what | count | how |
 |---|---|---|
-| test cases | **437** | `ctest -N` on the configured tree |
+| test cases | **438** | `ctest -N` on the configured tree |
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **10** | names in `CMakePresets.json` |

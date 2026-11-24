@@ -1013,3 +1013,9 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   said 432 tests where `ctest -N` says 437, and a feature bullet said "417 unit-test cases, five
   fuzzers". Both now point at the generated block. STATUS's dated verification lines keep their own
   numbers: they record what a given run measured on a given day.
+- 2026-11-24 m1.3.2 [x] the blocks are enforced where the suite runs: `Repo.Facts` in
+  `tests/CMakeLists.txt` runs `repo_facts.sh --build ${CMAKE_BINARY_DIR} --check`, and `--check` now
+  treats a missing block as drift instead of skipping it; CI runs the same command on the release
+  preset | proof: `ctest -R "Repo\."` → 2/2 (0.44 s); adding that very test moved the count 437 → 438
+  and the check failed with a three-line diff before `--write` fixed it; deleting STATUS's
+  `facts:begin` marker → `STATUS.md has no facts block`, exit 1; whole suite 438 tests, 100% | next: M1.4
