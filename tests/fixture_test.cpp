@@ -28,7 +28,10 @@ std::vector<std::uint8_t> fixture() {
     const std::vector<std::uint8_t> comp((std::istreambuf_iterator<char>(f)), {});
     std::vector<std::uint8_t> raw(ZSTD_getFrameContentSize(comp.data(), comp.size()));
     const std::size_t n = ZSTD_decompress(raw.data(), raw.size(), comp.data(), comp.size());
-    EXPECT_FALSE(ZSTD_isError(n));
+    EXPECT_FALSE(ZSTD_isError(n)) << ZSTD_getErrorName(n);
+    // Exactly the bytes that came out, or nothing: a buffer resized to the declared size and left half
+    // filled is how a truncated file looks like a valid stream with nonsense in it.
+    raw.resize(ZSTD_isError(n) ? 0 : n);
     return raw;
 }
 
@@ -96,6 +99,26 @@ TEST(Fixture, GeneratorReproducesCommittedBytes) {
     std::vector<std::uint8_t> regen;
     sources::RandomFlow(7, 4).day(20000, regen);
     EXPECT_EQ(regen, fixture());
+}
+
+// The bundle is a file in the repository, not a call to the generator: a truncated clone, a LFS
+// pointer or an editor that "fixed" the binary leaves a .zst that decompresses to something else.
+// Counting the messages names the damage; the alternative is a hash mismatch three tests later with
+// no way to tell which of them is wrong. 20,685 is what `apps/gen_fixture 7 4 20000 /tmp/fx.zst`
+// reports — the number in the file name is events, and the day opens with 685 system and book messages
+// before the first event — and the walk has to end exactly on the last byte of the buffer.
+TEST(Fixture, TheBundledSampleHoldsTheMessagesItIsNamedFor) {
+    const auto raw = fixture();
+    ASSERT_FALSE(raw.empty()) << "the bundled .zst decompressed to nothing";
+    std::size_t count = 0, pos = 0, k;
+    itch::Frame f{};
+    while ((k = itch::next_frame(raw.data() + pos, raw.size() - pos, f)) != 0) {
+        EXPECT_GE(f.size, 2u);
+        ++count;
+        pos += k;
+    }
+    EXPECT_EQ(pos, raw.size()) << "the last message does not end on the last byte of the file";
+    EXPECT_EQ(count, 20685u) << "the bundled sample holds " << count << " messages";
 }
 
 TEST(Fixture, AllBooksGiveTheGoldenBboStream) {

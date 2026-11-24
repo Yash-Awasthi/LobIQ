@@ -918,3 +918,15 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   the readers are in `src/pm`, `apps/` and `src/data`, and five copies of the same two lines would be
   five places for the rule to drift. `read_symbols` needs nothing — it extracts with `>>`, and `\r`
   is whitespace to the default locale.
+- 2026-11-24 m1.1.4 [x] `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor`: decompresses
+  `tests/data/flow-7-4-20k.itch.zst`, walks every BinaryFILE frame, asserts the walk ends exactly on
+  the last byte and that there are 20,685 messages; `apps/gen_fixture` now prints the message count it
+  wrote, so the number in the test has a command behind it | proof:
+  `gen_fixture 7 4 20000 /tmp/fx.zst` → `20685 messages, 671391 raw bytes, 217036 compressed`, output
+  byte-identical to the committed fixture (`cmp`); truncate the bundle by 1036 bytes → the test fails
+  with `the bundled .zst decompressed to nothing`; restore → 4/4 `Fixture.*` pass; suite 437 tests,
+  100% | next: m1.1.5
+- 2026-11-24 m1.1.4 [defect] `fixture()` sized the output vector from the frame's declared content size
+  and returned it whether or not `ZSTD_decompress` succeeded, so a truncated bundle looked like a
+  valid stream: the frame walk reported 28,207 messages from half-filled memory instead of an error.
+  It now returns nothing on a decompress error and prints why.

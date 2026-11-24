@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <vector>
 
+#include "feed/itch.hpp"
 #include "sources/random_flow.hpp"
 
 int main(int argc, char** argv) {
@@ -24,6 +25,14 @@ int main(int argc, char** argv) {
     std::FILE* f = std::fopen(argv[4], "wb");
     if (!f || std::fwrite(comp.data(), 1, n, f) != n) return 1;
     std::fclose(f);
-    std::printf("%zu raw bytes, %zu compressed\n", raw.size(), n);
+    // The message count is not the event count that was asked for: the day opens with system and
+    // book-building messages. Reporting it is what lets a fixture test assert a count whose source is
+    // a command and not a memory.
+    std::size_t messages = 0;
+    lobiq::itch::Frame frame{};
+    for (std::size_t pos = 0, k; (k = lobiq::itch::next_frame(raw.data() + pos, raw.size() - pos, frame)) != 0;
+         pos += k)
+        ++messages;
+    std::printf("%zu messages, %zu raw bytes, %zu compressed\n", messages, raw.size(), n);
     return 0;
 }
