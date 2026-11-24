@@ -103,3 +103,11 @@ TEST(Budget, ZeroWidthIntervalDoesNotDivideByZero) {
     EXPECT_TRUE(std::isnan(crossing(x, y, 2.5)));
     EXPECT_DOUBLE_EQ(crossing(x, y, 2.0), 10.0);  // on a knot: the measurement answers
 }
+
+TEST(Budget, ACurveWithAHoleAnswersNothing) {
+    // A tool that printed no shortfall for one rung leaves NaN in the curve. Reading across the hole
+    // would invent the point the caller asked to have measured.
+    constexpr std::array<double, 3> y{1.0, std::nan(""), 9.0};
+    EXPECT_TRUE(std::isnan(crossing(kSize, y, 5.0)));
+    EXPECT_TRUE(std::isnan(largest_under(kSize, y, 5.0)));
+}

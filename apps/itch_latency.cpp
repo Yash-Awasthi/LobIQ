@@ -23,6 +23,7 @@
 #include "backtest_cli.hpp"
 #include "backtest/registry.hpp"
 #include "backtest/report.hpp"
+#include "backtest/budget.hpp"
 #include "core/parallel.hpp"
 
 using namespace lobiq;
@@ -34,8 +35,13 @@ namespace {
 constexpr const char* kUsage =
     "usage: itch_latency <store-dir> <symbol>[,...] <strategy> [key=value ...]\n"
     "                    [--points US,...] [--report DIR] [--index SYMBOL[,SYMBOL...]]\n"
+    "                    [--budget --target-bp BP [--fees MICRO_PER_SHARE] [--sizes SHARES,...]]\n"
     "  One-way latency in microseconds, applied to market data and to order entry at every point\n"
-    "  (default 0,5,10,25,50,100,250,500,1000,2500). Strategies and venue keys are itch_backtest's.";
+    "  (default 0,5,10,25,50,100,250,500,1000,2500). Strategies and venue keys are itch_backtest's.\n"
+    "  --budget turns the ladder into a decision against --target-bp: the latency at which a maker\n"
+    "  still breaks even, the latency past which an execution's shortfall exceeds the target, and\n"
+    "  with --sizes the largest order whose shortfall stays under it. --fees is the per-share fee in\n"
+    "  micro-dollars (the repository's unit), applied as the venue's taker fee.";
 
 struct Job {
     std::size_t point = 0, symbol = 0;
@@ -46,7 +52,8 @@ struct Job {
 
 int main(int argc, char** argv) {
     if (argc < 4) return std::fprintf(stderr, "%s\n", kUsage), 2;
-    if (!app::known_options(argc, argv, {"--points", "--report", "--index"}, kUsage)) return 2;
+    if (!app::known_options(argc, argv, {"--points", "--report", "--index", "--budget", "--fees", "--target-bp", "--sizes"}, kUsage))
+        return 2;
     if (!app::is_dir(argv[1], kUsage)) return 2;
 
     const std::string strategy = argv[3];
@@ -55,8 +62,36 @@ int main(int argc, char** argv) {
     base.store = argv[1];
     std::vector<double> points{0, 5, 10, 25, 50, 100, 250, 500, 1000, 2500};
     std::string report_dir;
+    bool budget = false;
+    double target_bp = NAN;
+    std::vector<double> sizes;
     for (int i = 4; i < argc; ++i) {
         const std::string a = argv[i];
+        if (a == "--budget") {
+            budget = true;
+            continue;
+        }
+        if ((a == "--fees" || a == "--target-bp" || a == "--sizes") && i + 1 < argc) {
+            const double v = std::atof(argv[++i]);
+            if (a == "--fees") {
+                // The repository's native unit: micro-dollars per share, the venue's taker fee.
+                if (!(v >= 0)) return std::fprintf(stderr, "--fees must be >= 0 micro-dollars per share\n%s\n", kUsage), 2;
+                p.kv["taker_fee"] = v;
+            } else if (a == "--target-bp") {
+                target_bp = v;
+            } else {
+                for (std::size_t at = 0; at <= std::string(argv[i]).size();) {
+                    const std::string all = argv[i];
+                    const std::size_t comma = std::min(all.find(',', at), all.size());
+                    const double q = std::atof(all.substr(at, comma - at).c_str());
+                    if (q > 0) sizes.push_back(q);
+                    at = comma + 1;
+                }
+                if (sizes.empty()) return std::fprintf(stderr, "no sizes in --sizes\n%s\n", kUsage), 2;
+                std::sort(sizes.begin(), sizes.end());
+            }
+            continue;
+        }
         if ((a == "--points" || a == "--report" || a == "--index") && i + 1 < argc) {
             const std::string v = argv[++i];
             if (a == "--report") {
@@ -85,6 +120,9 @@ int main(int argc, char** argv) {
             return std::fprintf(stderr, "expected key=value, got %s\n%s\n", a.c_str(), kUsage), 2;
         p.kv[a.substr(0, eq)] = std::atof(a.c_str() + eq + 1);
     }
+
+    if (budget && !std::isfinite(target_bp))
+        return std::fprintf(stderr, "--budget needs --target-bp (the cost you are willing to pay)\n%s\n", kUsage), 2;
 
     const backtest::StrategyEntry* entry = backtest::find_strategy(strategy);
     if (!entry) return std::fprintf(stderr, "unknown strategy %s\n%s\n", strategy.c_str(), kUsage), 2;
@@ -124,6 +162,34 @@ int main(int argc, char** argv) {
         }
     });
     if (!error.empty()) return std::fprintf(stderr, "error: %s\n", error.c_str()), 1;
+
+    // --sizes: the same run at the cheapest rung, one per size, so the shortfall curve has a second
+    // axis and "what size keeps the cost under the target" has a measurement behind it.
+    std::vector<std::vector<backtest::Summary>> by_size;
+    if (!sizes.empty()) {
+        by_size.assign(symbols.size(), std::vector<backtest::Summary>(sizes.size()));
+        std::vector<Job> sjobs;
+        for (std::size_t s = 0; s < symbols.size(); ++s)
+            for (std::size_t q = 0; q < sizes.size(); ++q) sjobs.push_back({q, s, {}});
+        parallel_for(sjobs.size(), [&](std::size_t k) {
+            const Job& job = sjobs[k];
+            backtest::Params q = p;
+            q.kv["market_data_ns"] = points.front() * 1000.0;
+            q.kv["order_entry_ns"] = points.front() * 1000.0;
+            q.kv["qty"] = sizes[job.point];
+            q.kv["max_position"] = std::max(q.kv.count("max_position") ? q.kv["max_position"] : 0.0, sizes[job.point]);
+            backtest::RunSpec r = base;
+            r.target = symbols[job.symbol].second;
+            configure(r, q);
+            try {
+                by_size[job.symbol][job.point] = entry->run(r, q);
+            } catch (const std::exception& e) {
+                const std::lock_guard g(error_lock);
+                error = e.what();
+            }
+        });
+        if (!error.empty()) return std::fprintf(stderr, "error: %s\n", error.c_str()), 1;
+    }
 
     auto at = [&](std::size_t s, std::size_t k) -> const Job& {
         return jobs[s * points.size() + k];
@@ -182,6 +248,71 @@ int main(int argc, char** argv) {
         const std::string gone_us = std::isfinite(breakeven) ? at_us(breakeven) : swept;
         std::fprintf(stderr, "%s: %.2f USD at zero latency, halved at %s, gone at %s\n",
                      symbols[s].first.c_str(), zero, half_us.c_str(), gone_us.c_str());
+    }
+
+    // The budget: the ladder read as a decision. Machine lines first (a tab-separated row per claim,
+    // NaN where the measurement cannot answer), then the human block on stderr. Nothing here is a
+    // prediction: every number is a crossing of a curve that was just measured, or NaN.
+    if (budget) {
+        const std::vector<double> latency(points.begin(), points.end());
+        const double fee_micro = p.kv.count("taker_fee") ? p.kv.at("taker_fee") : 0.0;
+        std::printf("budget\twhat\tkey\tsymbol\tvalue\n");
+        std::printf("budget\tsetting\tfees_micro_per_share\t-\t%g\n", fee_micro);
+        std::printf("budget\tsetting\ttarget_bp\t-\t%g\n", target_bp);
+        const std::string swept_us = "nowhere in 0.." + std::to_string(static_cast<int>(points.back())) + " us";
+        for (std::size_t s = 0; s < symbols.size(); ++s) {
+            std::vector<double> pnl, cost;
+            for (std::size_t k = 0; k < points.size(); ++k) {
+                const backtest::Summary& m = at(s, k).summary;
+                pnl.push_back(backtest::usd(m.total));
+                cost.push_back(backtest::exec_stats(m).is_bps);
+            }
+            const double edge = pnl.front();
+            const double breakeven = backtest::crossing(latency, pnl, 0.0);
+            const double max_latency = backtest::largest_under(latency, cost, target_bp);
+            const std::string& sym = symbols[s].first;
+            std::printf("budget\tmaker\tedge_usd\t%s\t%g\n", sym.c_str(), edge);
+            std::printf("budget\tmaker\tbreakeven_us\t%s\t%g\n", sym.c_str(), breakeven);
+            std::printf("budget\texec\tis_bps_at_%gus\t%s\t%g\n", points.front(), sym.c_str(), cost.front());
+            std::printf("budget\texec\tlargest_latency_us_under_target\t%s\t%g\n", sym.c_str(), max_latency);
+            double max_size = NAN;
+            if (!sizes.empty()) {
+                std::vector<double> qty_curve;
+                for (const backtest::Summary& m : by_size[s]) qty_curve.push_back(backtest::exec_stats(m).is_bps);
+                max_size = backtest::largest_under(sizes, qty_curve, target_bp);
+                std::printf("budget\texec\tlargest_size_under_target\t%s\t%g\n", sym.c_str(), max_size);
+            }
+
+            // Fees in the unit a desk reads them in: basis points of the arrival mid. The mid is in
+            // micro-dollars, so the ratio is already in micro-dollars per micro-dollar.
+            const std::int64_t mid = at(s, 0).summary.arrival_mid;
+            std::string fee_bp = "fees unreadable (no mid printed)";
+            if (mid > 0) {
+                char buf[64];
+                std::snprintf(buf, sizeof buf, "%.4f bp", 1e4 * fee_micro / static_cast<double>(mid));
+                fee_bp = buf;
+            }
+            std::fprintf(stderr, "%s: %.2f USD at %g us with %s per side, ", sym.c_str(), edge, points.front(),
+                         fee_bp.c_str());
+            if (std::isnan(breakeven)) std::fprintf(stderr, "breaks even %s\n", swept_us.c_str());
+            else std::fprintf(stderr, "breaks even at %g us\n", breakeven);
+            std::fprintf(stderr, "%s: execution shortfall %.2f bp at %g us, target %.2f bp, ", sym.c_str(),
+                         cost.front(), points.front(), target_bp);
+            if (std::isnan(cost.front())) std::fprintf(stderr, "so there is no shortfall curve to spend it on\n");
+            else if (std::isnan(max_latency)) std::fprintf(stderr, "already over it at %g us\n", points.front());
+            else if (max_latency >= points.back()) std::fprintf(stderr, "under it across the whole ladder\n");
+            else std::fprintf(stderr, "over it past %g us\n", max_latency);
+            if (!sizes.empty()) {
+                if (std::isnan(max_size))
+                    std::fprintf(stderr, "%s: no size tried is under %.2f bp at %g us (%g..%g shares)\n",
+                                 sym.c_str(), target_bp, points.front(), sizes.front(), sizes.back());
+                else if (max_size >= sizes.back())
+                    std::fprintf(stderr, "%s: every size tried is under %.2f bp up to %g shares\n", sym.c_str(),
+                                 target_bp, sizes.back());
+                else std::fprintf(stderr, "%s: largest order under %.2f bp at %g us is %g shares\n", sym.c_str(),
+                                  target_bp, points.front(), max_size);
+            }
+        }
     }
 
     if (!report_dir.empty()) {

@@ -749,3 +749,20 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   (`PerfCounters.*`, no PMU), 7 fail with `/usr/bin/env: 'bash\r'`. After `sed -i 's/\r$//'` on
   `tests/*.sh` and `data/sample/**/*.tsv` those same 7 pass 7/7 — M1.1 reproduced, and it is the only
   reason `ctest` is red on a Windows checkout.
+- 2026-11-24 m0.2.2 [x] `itch_latency --budget --target-bp BP [--fees MICRO] [--sizes ...]`: the ladder
+  read as a decision, machine rows first, human block on stderr, ladder table unchanged | proof:
+  `--target-bp -43 --sizes 1000,5000,20000` → `budget exec largest_size_under_target QRSIM 12245`
+  (interpolated between two measured sizes), `largest_latency_us_under_target nan` (already over at
+  0 us), `--budget` alone → exit 2 | next: m0.2.3
+- 2026-11-24 m0.2.2 [defect] `app::known_options` rejected a negative value, so `--target-bp -43` (a
+  profit requirement) was "unknown option -43". Fixed in `apps/args.hpp`: a token whose second
+  character is a digit or a dot-and-digit is a value. `check_cli.sh` still refuses every bad argument
+  in all 31 apps (exit 0).
+- 2026-11-24 m0.2.2 [needs-verify] on the synthetic day both curves are flat in latency
+  (`is_bps` −42.116 at 0/50/200/500 us; maker PnL 51.00 USD at 0/50/500 us), because `gen_day`
+  prints ~16 events/s — so `breakeven_us` and `largest_latency_us_under_target` only exercised their
+  NaN and top-rung paths. A latency crossing needs a real day (M1.5). The size axis does cross and
+  interpolates (`12245` shares), which is what this proof rests on.
+- 2026-11-24 m0.2.2 [measurement] `--fees` is the venue's `taker_fee` in micro-dollars per share and
+  the human block converts it to bp of the arrival mid: 20000 micro/share reads as 9.9975 bp on
+  QRSIM (mid ≈ $20.005).
