@@ -28,6 +28,10 @@ os.makedirs(DATA + "/live/20261012T172311")
 STUB = TMP + "/bin"
 os.makedirs(STUB)
 
+# A tool set whose first tool never returns, for the process-lifecycle cases: the run can only stop
+# if something stops it, and the thing it stops is a grandchild (lobiq -> all.sh -> tool).
+SLOW = TMP + "/slow"
+
 STUBS = {
     # Writes a report the way itch_backtest does; the PnL path rises 10 a minute with a dip.
     "itch_backtest": r"""#!/usr/bin/env bash
@@ -69,12 +73,23 @@ echo '{"symbol":"'$2'","buckets":2,"max_spread":1,"split":"12:45","events":9,"st
 }
 
 
-def write_stubs():
+def write_stub_set(directory, endless=None):
+    """Write the stub tools into `directory`; with `endless`, that tool never returns."""
+    os.makedirs(directory, exist_ok=True)
     for name, body in STUBS.items():
-        p = os.path.join(STUB, name)
+        p = os.path.join(directory, name)
         with open(p, "w", newline="\n") as f:
             f.write(body)
         os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
+    if endless:
+        p = os.path.join(directory, endless)
+        with open(p, "w", newline="\n") as f:
+            f.write("#!/usr/bin/env bash\nfor i in $(seq 1 600); do echo tick $i; sleep 0.1; done\n")
+        os.chmod(p, 0o755)
+
+
+def write_stubs():
+    write_stub_set(STUB)
     store = DATA + "/store-S010125-v50"
     os.makedirs(store)
     for s in ("QRSIM", "QRALT"):
@@ -92,6 +107,9 @@ else:
     write_stubs()
     os.environ["LOBIQ_BIN"] = STUB
 os.environ["LOBIQ_DATA"] = DATA
+# The lifecycle set, built either way: the same stubs with the tool `lobiq demo` reaches first made
+# endless. It is a plain child of all.sh, so stopping the shell alone leaves it running with the pipe.
+write_stub_set(SLOW, endless="itch_backtest")
 os.environ.pop("LOBIQ_REPORTS", None)
 
 sys.path.insert(0, HERE)
@@ -426,6 +444,85 @@ class Server(unittest.TestCase):
         self.assertEqual(call("/api/kill", {"run": "20261012T172311"})[0], 200)
         self.assertTrue(os.path.exists(DATA + "/live/20261012T172311/KILL"))
         self.assertEqual(call("/api/kill", {"run": "../x"})[0], 400)
+
+class Lifecycle(unittest.TestCase):
+    """What happens to the processes the studio starts: who stops them, and what the limit is.
+
+    Every case runs `lobiq surveil` against a stub that never returns on its own, so a run that has
+    stopped was stopped. The promise under test is the process group: scripts/lobiq execs the tool, so
+    killing bash alone would leave the tool writing into a pipe nobody reads.
+    """
+
+    def setUp(self):
+        self.saved = os.environ.get("LOBIQ_BIN")
+        os.environ["LOBIQ_BIN"] = SLOW
+
+    def tearDown(self):
+        if self.saved is None:
+            os.environ.pop("LOBIQ_BIN", None)
+        else:
+            os.environ["LOBIQ_BIN"] = self.saved
+        server.stop_all("test cleanup")
+
+    def start(self):
+        code, job = call("/api/jobs", {"kind": "demo"})
+        self.assertEqual(code, 201, job)
+        time.sleep(0.5)
+        self.assertIsNone(server.JOBS[job["id"]].rc, "the stub exited before the test could stop it")
+        return job["id"]
+
+    def wait_stopped(self, jid, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end and server.JOBS[jid].rc is None:
+            time.sleep(0.1)
+        return call(f"/api/jobs/{jid}")[1]
+
+    def test_a_reader_that_goes_away_takes_the_run_with_it(self):
+        jid = self.start()
+        stream = urllib.request.urlopen(BASE + f"/api/jobs/{jid}/stream", timeout=30)
+        stream.readline()  # one event, then hang up the way a closing tab does
+        stream.close()
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"], "the run outlived its reader")
+        self.assertEqual(v["stopped"], "the reader disconnected")
+        self.assertIn("stopped: the reader disconnected", "\n".join(v["lines"]))
+
+    def test_a_cancel_stops_the_run_and_says_who_stopped_it(self):
+        jid = self.start()
+        self.assertEqual(call(f"/api/jobs/{jid}/cancel", {})[0], 200)
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"])
+        self.assertEqual(v["stopped"], "cancelled")
+
+    def test_one_run_too_many_is_429_with_a_reason(self):
+        """A studio with its runs full is not broken, it is full, and it says so."""
+        saved = server.MAX_RUNNING
+        server.MAX_RUNNING = 1
+        try:
+            self.start()
+            code, body = call("/api/jobs", {"kind": "demo"})
+            self.assertEqual(code, 429)
+            self.assertIn("limit is 1", body["error"])
+        finally:
+            server.MAX_RUNNING = saved
+
+    def test_a_run_longer_than_the_clock_is_stopped_by_it(self):
+        saved = server.MAX_RUNTIME_S
+        server.MAX_RUNTIME_S = 1
+        try:
+            jid = self.start()
+            v = self.wait_stopped(jid)
+            self.assertFalse(v["running"])
+            self.assertEqual(v["stopped"], "ran longer than 1 s")
+        finally:
+            server.MAX_RUNTIME_S = saved
+
+    def test_stopping_the_server_stops_what_it_started(self):
+        jid = self.start()
+        self.assertGreaterEqual(server.stop_all("studio stopped"), 1)
+        v = self.wait_stopped(jid)
+        self.assertFalse(v["running"])
+        self.assertEqual(v["stopped"], "studio stopped")
 
 
 class Snapshot(unittest.TestCase):

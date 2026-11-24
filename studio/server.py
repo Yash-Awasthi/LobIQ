@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -217,15 +218,60 @@ def run_lobiq(args, timeout=None):
                           timeout=timeout)
 
 
+def _group_popen(args):
+    """A child in its own process group, so stopping it stops the tool it started.
+
+    scripts/lobiq is a bash script that execs a tool: killing the bash pid leaves the tool running and
+    holding the pipe, which is how a cancelled job keeps writing to a console nobody is reading.
+    """
+    kw = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    return subprocess.Popen(args, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            stdin=subprocess.DEVNULL, text=True, bufsize=1, **kw)
+
+
+def kill_group(proc, grace=5.0):
+    """SIGTERM the whole group, then SIGKILL what is left after `grace` seconds."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, timeout=grace)
+            return
+        os.killpg(proc.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError, OSError):
+        return
+    end = time.time() + grace
+    while time.time() < end and proc.poll() is None:
+        time.sleep(0.05)
+    if proc.poll() is None:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError, OSError):
+            pass
+
+
+class Busy(Exception):
+    """More runs than the studio will start at once."""
+
+
 class Job:
     def __init__(self, jid, spec, args):
         self.id, self.spec, self.args = jid, spec, args
         self.lines, self.rc, self.report = [], None, None
-        self.started, self.ended = time.time(), None
+        self.started, self.ended, self.stop_reason = time.time(), None, None
         self.cond = threading.Condition()
-        self.proc = subprocess.Popen([BASH, LOBIQ, *args], cwd=ROOT, stdout=subprocess.PIPE,
-                                     stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, bufsize=1)
+        self.proc = _group_popen([BASH, LOBIQ, *args])
         threading.Thread(target=self._pump, daemon=True).start()
+
+    def terminate(self, reason):
+        """Stop the run and say who stopped it: the person, the tab that went away, or the clock."""
+        with self.cond:
+            if self.rc is not None:
+                return
+            self.stop_reason = self.stop_reason or reason
+            self.lines.append(f"stopped: {self.stop_reason}")
+            self.cond.notify_all()
+        kill_group(self.proc)
 
     def _pump(self):
         for line in self.proc.stdout:
@@ -245,17 +291,51 @@ class Job:
         with self.cond:
             lines = self.lines if tail is None else self.lines[-tail:]
             return {"id": self.id, "spec": self.spec, "args": self.args, "rc": self.rc, "running": self.rc is None,
+                    "stopped": self.stop_reason,
                     "started": self.started, "ended": self.ended, "report": rel(self.report), "lines": list(lines),
                     "line_count": len(self.lines)}
 
 
 JOBS, JOBS_LOCK, NEXT_ID = {}, threading.Lock(), [1]
 MAX_JOBS = 100
+# What the studio will run at once, and for how long. A local UI is used by one person: four runs is
+# room to start a backtest and look at a book while a replay streams, and an hour is longer than any
+# tool here takes on a stored day (a real download is the exception, and says so).
+MAX_RUNNING = 4
+MAX_RUNTIME_S = 3600
+
+
+def running_jobs():
+    return [j for j in list(JOBS.values()) if j.rc is None]
+
+
+def stop_all(reason="server stopped"):
+    """Every running job, for a shutdown or a test of one."""
+    jobs = running_jobs()
+    for j in jobs:
+        j.terminate(reason)
+    return len(jobs)
+
+
+def _reap():
+    """The clock: a run that outlives MAX_RUNTIME_S is stopped with a line that says so."""
+    while True:
+        time.sleep(1)
+        now = time.time()
+        for j in running_jobs():
+            if now - j.started > MAX_RUNTIME_S:
+                j.terminate(f"ran longer than {int(MAX_RUNTIME_S)} s")
+
+
+threading.Thread(target=_reap, daemon=True).start()
 
 
 def start_job(spec):
     args = lobiq_args(spec)
     with JOBS_LOCK:
+        run = running_jobs()
+        if len(run) >= MAX_RUNNING:
+            raise Busy(f"{len(run)} runs already going (the limit is {MAX_RUNNING}); wait for one or cancel it")
         jid = NEXT_ID[0]
         NEXT_ID[0] += 1
         JOBS[jid] = Job(jid, spec, args)
@@ -581,7 +661,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(b": keepalive\n\n")
                 self.wfile.flush()
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            # The tab closed or navigated away: nobody is reading this run any more, so stop it rather
+            # than leave a tool writing into a pipe that no longer has a reader.
+            job.terminate("the reader disconnected")
 
     def do_POST(self):
         # Read the body before any refusal: closing with unread bytes resets the connection.
@@ -617,7 +699,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not job:
                     return self._send(404, {"error": "no such job"})
                 if job.rc is None:
-                    job.proc.terminate()
+                    job.terminate("cancelled")
                 return self._json(200, {"ok": True})
             if p == "/api/kill":
                 run = field(body, "run", "run")
@@ -627,6 +709,9 @@ class Handler(BaseHTTPRequestHandler):
                 open(os.path.join(d, "KILL"), "a").close()  # pm_exec polls for this file and trips the switch
                 return self._json(200, {"ok": True})
             return self._send(404, {"error": "not found"})
+        except Busy as e:
+            # 429 with the reason and a pause: a studio with four runs going is not broken, it is full.
+            return self._send(429, {"error": str(e)}, extra={"Retry-After": "30"})
         except (BadRequest, ValueError) as e:
             return self._json(400, {"error": str(e)})
 
@@ -722,14 +807,26 @@ def main(argv=None):
     srv = ThreadingHTTPServer((a.bind, a.port), Handler)
     srv.daemon_threads = True
     print(f"lobiq studio on http://127.0.0.1:{srv.server_address[1]}/  (data {DATA}, Ctrl-C stops)", flush=True)
+
+    def on_signal(signum, _frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, on_signal)
+        except (ValueError, OSError):  # not the main thread, or a platform without the signal
+            pass
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        for j in JOBS.values():
-            if j.rc is None:
-                j.proc.terminate()
+        # Whatever this server started, it stops: a tool left running after the UI is gone is a process
+        # the person using the studio can no longer see or stop.
+        srv.server_close()
+        n = stop_all("studio stopped")
+        if n:
+            print(f"studio: stopped {n} running job{'s' if n != 1 else ''}", flush=True)
 
 
 if __name__ == "__main__":

@@ -972,3 +972,19 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `DATA/options/escape.csv → /tmp/outside.csv` → 400 `resolves outside options`; `alpha:..`,
   `alpha:/etc/passwd` → 400; strategy `nonsense` → 400 `unknown strategy`; every catalog name still
   matches its pattern and `ctest -R Studio` → 4/4 | next: m1.2.3
+- 2026-11-24 m1.2.3 [x] runs are stopped as groups and capped: tools start in their own process group
+  (`start_new_session`, `CREATE_NEW_PROCESS_GROUP` on Windows) and `kill_group` sends SIGTERM to the
+  group then SIGKILL after 5 s; the group is stopped when the streaming reader disconnects, on cancel,
+  and at shutdown (`stop_all`, SIGTERM/SIGINT handlers); `MAX_RUNNING = 4` answers the fifth run with
+  429 + `Retry-After: 30` and the reason, `MAX_RUNTIME_S = 3600` stops a run that outlives the hour and
+  writes `stopped: ran longer than 3600 s` into its own log; every stop is recorded in
+  `view()["stopped"]` | proof: `python3 studio/test_studio.py` → 44 tests OK with stubs (5 skipped) and
+  44 OK against `/build/srcrelease/apps`; new `Lifecycle` class (5 cases) starts a `lobiq demo` whose
+  first tool never returns, so a job that is "not running" was stopped: disconnect → `the reader
+  disconnected`, cancel → `cancelled`, limit 1 → 429 `limit is 1`, clock 1 s → `ran longer than 1 s`,
+  `stop_all` → `studio stopped`; with `kill_group` replaced by `proc.terminate()` (the shell alone) all
+  five fail; `ctest -R Studio` → 4/4 | next: M1.3
+- 2026-11-24 m1.2.3 [decision] the group, not the shell: `scripts/lobiq` `exec`s its tool for most
+  commands, so killing bash alone would usually work — but `lobiq demo` and `lobiq today` run shell
+  scripts that spawn tools, and there killing the shell leaves the tools holding the pipe. The tests
+  use `demo` for exactly that reason: a mutation that kills only bash fails them for 82 s.
