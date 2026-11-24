@@ -47,6 +47,6 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | PHASES.md | Phases | 125 |
 | REFS.md | References | 45 |
 | RESULTS.md | Results | 135 |
-| SECURITY.md | Security | 43 |
+| SECURITY.md | Security | 103 |
 | VENUE.md | Venue facts (Polymarket CLOB) | 71 |
 <!-- index:end -->

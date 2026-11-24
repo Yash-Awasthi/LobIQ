@@ -82,16 +82,23 @@ Analysis, Prediction and Order book tabs show runs made on synthetic days when t
 
 **2. Docker or Podman, no build.** The image holds the built tools, the studio and the sample data.
 
-```
-docker run --rm -v "$PWD/out:/lobiq/out" ghcr.io/yash-awasthi/lobiq        # every demo; open out/index.html
+```bash
+# The image runs as an unprivileged user and needs to write only out/ and its data volume, so the
+# documented line also takes away what it does not need: a read-only root, no capabilities, no /tmp.
+flags="--rm --read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+# -u on the bind mount only: out/ is a host directory owned by you, and the image is uid 10001. A
+# named volume keeps the ownership the image gave it, so the data lines need no -u.
 
-docker volume create lobiq-data                                            # days and reports persist here
-docker run --rm -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq synthetic
-docker run --rm -p 8000:8000 -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq studio --bind 0.0.0.0
+docker run $flags -u "$(id -u):$(id -g)" -v "$PWD/out:/lobiq/out" \
+  ghcr.io/yash-awasthi/lobiq   # every demo; open out/index.html
+
+docker volume create lobiq-data                                       # days and reports persist here
+docker run $flags -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq synthetic
+docker run $flags -p 8000:8000 -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq studio --bind 0.0.0.0
 ```
 
 Then open http://localhost:8000/: every tab works on the two synthetic days (symbol `QRSIM`). For a
-real Nasdaq day, `docker run --rm -v lobiq-data:/root/data ghcr.io/yash-awasthi/lobiq lobiq get 2025-12-10`
+real Nasdaq day, `docker run $flags -v lobiq-data:/lobiq/data ghcr.io/yash-awasthi/lobiq lobiq get 2025-12-10`
 downloads, verifies and stores it (a public file of 5 to 10 GB; Nasdaq's server limits each connection,
 so expect an hour or more without `aria2c`). Any `lobiq` command runs the same way.
 
@@ -127,7 +134,7 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **10** | names in `CMakePresets.json` |
-| source lines | **39346** | `git ls-files` over first-party sources |
+| source lines | **39516** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
