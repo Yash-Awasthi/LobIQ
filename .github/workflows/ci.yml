@@ -142,6 +142,30 @@ jobs:
       - name: every module at or above its floor
         run: scripts/coverage.sh --check | tee -a "$GITHUB_STEP_SUMMARY"
 
+  container:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # The image is the path most readers take, so it is built here and then used the way the README
+    # says to use it: read-only root, no capabilities, no new privileges. A demo that needs one of
+    # those back is a demo that would have been broken for its reader.
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t lobiq .
+      - name: every demo, read-only and without capabilities
+        run: |
+          flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+          docker run $flags -v "$PWD/out:/lobiq/out" lobiq
+      - name: the studio serves its page as an unprivileged user
+        run: |
+          flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
+          docker volume create lobiq-data
+          docker run -d $flags --name studio -p 8000:8000 -v lobiq-data:/lobiq/data \
+            lobiq lobiq studio --bind 0.0.0.0
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:8000/ >/dev/null && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/ | grep -qi lobiq
+          docker exec studio id -un | grep -qx lobiq
+          docker rm -f studio
+
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
