@@ -22,6 +22,14 @@ done
 [ -n "$want_size" ] || { echo "not found on server: $name" >&2; exit 1; }
 
 # The server throttles each connection to about 220 KB/s; aria2c opens 16 when installed.
+# A file longer than the declared length is not resumed: measured 2026-11-26, a retry loop that appended
+# onto an over-long file produced a stream of exactly the right size that failed `gzip -t`, and the only
+# fix was a full re-download. Oversize now means delete and start from zero.
+have_size=$(stat -L -c %s "$gz" 2>/dev/null || echo 0)
+if [ "$have_size" -gt "$want_size" ]; then
+    echo "local file is $have_size bytes, server says $want_size: re-downloading from zero" >&2
+    rm -f "$gz" "$gz.aria2"
+fi
 for i in $(seq 1 50); do
     have_size=$(stat -L -c %s "$gz" 2>/dev/null || echo 0)
     [ "$have_size" = "$want_size" ] && [ ! -e "$gz.aria2" ] && break
@@ -36,6 +44,13 @@ done
 if [ "$(head -c2 "$gz" | od -An -tx1 | tr -d ' \n')" != 1f8b ]; then
     rm -f "$gz"
     echo "not a gzip file (wrong name?): $name" >&2
+    exit 1
+fi
+# Size and a gzip magic byte do not prove the stream is whole: the failure above passed both.
+# gzip -t walks every member and its CRC, which is the check that caught it.
+if ! gzip -t "$gz"; then
+    rm -f "$gz"
+    echo "gzip CRC/length check failed, removed the file: $name" >&2
     exit 1
 fi
 

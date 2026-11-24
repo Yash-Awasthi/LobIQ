@@ -7,6 +7,7 @@ on:
     branches: [master]
     tags: ["v*"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -27,7 +28,7 @@ jobs:
         run: |
           IMG=ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/lobiq
           echo "IMG=$IMG" >> "$GITHUB_ENV"
-          docker build -t "$IMG:${GITHUB_SHA::12}" .
+          docker build --target release --build-arg LOBIQ_COMMIT="${GITHUB_SHA::12}" -t "$IMG:${GITHUB_SHA::12}" .
       - name: demos in the image
         run: |
           mkdir -p out && chmod 777 out
@@ -36,6 +37,12 @@ jobs:
             test -s "$f" || { echo "missing $f"; exit 1; }
           done
           python3 scripts/demo/check_snapshot.py out/studio/snapshot.json
+      # The docs site goes into the same Pages artifact, one level below the demo reports.
+      - name: docs site next to the demos
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+        run: |
+          scripts/site_build.sh --out out/docs
+          scripts/check_site_links.sh out/docs
       - name: publish
         if: github.event_name == 'push'
         run: |
@@ -50,7 +57,7 @@ jobs:
           name: demo-reports
           path: out
           retention-days: 7
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      - if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
         uses: actions/upload-pages-artifact@v5
         with:
           path: out

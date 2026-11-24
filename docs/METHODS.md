@@ -331,6 +331,9 @@ PnL, where a maker's edge goes, and IS, where a taker's cost comes from. Two hon
 is already losing at zero latency has no edge to lose, and the tool says so instead of naming a
 breakeven the ladder never crossed. And a sub-millisecond ladder cannot bend on a day that prints one
 event every 62 ms; the synthetic day does exactly that, a real day at ~36k events/s does not.
+`--max-messages N` bounds every replay in the ladder to the first $N$ records of the store, so a real
+day can be swept without replaying all of it; the bound is printed as the run's window, and a number
+measured inside it is a number about that window, not about the whole day.
 
 **From a ladder to a budget.** A curve says where something is; a desk needs where it crosses
 something. `itch_latency --budget --target-bp Z` answers with two interpolations, both in
@@ -416,7 +419,8 @@ or the top rung, and only the size axis crosses (`12245` shares, interpolated be
 - **Model confidence set** (Hansen, Lunde and Nason 2011) on minute losses $-d_{k,t}$ with the $T_{\max}$
   statistic: repeatedly drop the run with the largest studentised excess loss, each time with its
   bootstrap p-value; a run's MCS p-value is the largest p-value up to its removal. `mcs_p` in the sweep
-  table; the runs with $p \ge 0.1$ form the 90% set.
+  table, printed next to `p_uncorrected` (that run's own one-sided $1 - PSR$) so both sides of the
+  search over runs are visible; the runs with $p \ge 0.1$ form the 90% set.
 - **Probability of backtest overfitting** (Bailey, Borwein, Lopez de Prado and Zhu 2017). The day's
   minutes are cut into 10 blocks; for each of the 252 ways to pick 5 as in-sample, the run with the
   best in-sample Sharpe is ranked among all runs out of sample, $\omega \in (0, 1)$; PBO is the share of splits

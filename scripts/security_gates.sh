@@ -19,10 +19,11 @@ gate SEC-G6 "$(git grep -nIE -- '-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]
     -- . ':!scripts/security_gates.sh' ':!docs/' 2>/dev/null)"
 # G5: no shell-outs (SEC10).
 gate SEC-G5 "$(grep -rnE 'std::system\(|\bsystem\(\s*"|popen\(|\bexec[lv]p?e?\(' src apps)"
-# G7: the runtime image does not run as root (SEC11). The stage that matters is the last one; a USER
-# line in the build stage says nothing about what ships.
-last_from=$(awk '/^FROM / { n = NR } END { print n + 0 }' Dockerfile)
-runtime_user=$(awk -v from="$last_from" 'NR > from && /^USER / { u = $2 } END { print u }' Dockerfile)
+# G7: the runtime image does not run as root (SEC11). The last stage is the dev image, a shell for a
+# developer, not what ships; the stage named `release` is the runtime image, so its USER matters.
+release_from=$(awk '/^FROM / && $NF == "release" { n = NR } END { print n + 0 }' Dockerfile)
+[ "$release_from" -gt 0 ] || release_from=$(awk '/^FROM / { n = NR } END { print n + 0 }' Dockerfile)
+runtime_user=$(awk -v from="$release_from" 'NR <= from { next } /^FROM / { exit } /^USER / { u = $2 } END { print u }' Dockerfile)
 case "$runtime_user" in
     '' | root | 0 | root:*)
         gate SEC-G7 "Dockerfile: the runtime stage has no non-root USER (found '${runtime_user:-none}')" ;;

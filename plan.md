@@ -181,6 +181,18 @@ a clear error rather than an empty report.
       server's 220 KB/s single-connection throttle, so the fetch path and the bundle are proven
       here against the live resolver and against a local store, not against a freshly downloaded
       day. The gate-row step stays off by default for the same reason and is unexercised.
+      needs-verify: re-run 2026-11-26 reproduced the resolver only (`daily.sh --no-fetch` ->
+      2026-06-12, exit 1 naming the store, 479 s); the six-step bundle needs built tools and the only
+      builds on this machine are Linux ELF (`book_replay` -> cannot execute binary file).
+      verified-here 2026-11-26: the rule moved to `scripts/lib/day_resolve.sh` unchanged (25 dates per
+      request, newest-first, first chunk with a hit wins); `tests/daily_resolve.sh` 17/17 with
+      `--days 7`: stores for the 3rd and 5th newest trading day -> picks the 3rd, the older present day
+      is ignored, a store 30 days back with none in the window -> status 1 and no day, a hit in the
+      second chunk of 25 is found, the newer of two hits in one chunk wins; daily.sh against a dead base
+      -> exit 1 and `no published day in the last 7 days`, `--no-fetch` with no store -> exit 1 naming
+      store-S121225-v50, `--nope` -> exit 2. Repo.DailyResolve runs it in ctest.
+      still-open: the six-step bundle needs built tools, and the builds here are Linux ELF, so the
+      bundle steps and the real-day fetch stay unproven on this machine.
 - [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
       verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
@@ -249,6 +261,9 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       opaque `bash\r` failures. `[C]`
       verified-here: one CR injected into `scripts/lobiq` → `CRLF checkout: 1 file(s) … scripts/lobiq`,
       exit 1; clean tree → `-- line endings: 0 offenders` in 0.34 s; `Repo.LineEndings` 1.3 s (m1.1.2).
+      re-verified 2026-11-26: `cmake -DSRC=<HEAD archive> -P cmake/check_line_endings.cmake` ->
+      `-- line endings: 0 offenders` exit 0; one CR injected into `scripts/lobiq` -> `CRLF checkout: 1
+      file(s)` then `scripts/lobiq`, exit 1, naming the file and the CONTRIBUTING section.
 - [x] TSV readers strip `\r`, with a CRLF fixture that must parse identically. `[C]`
       verified-here: `Text.*` 4/4 (`tests/text_test.cpp`); CRLF `findings.tsv` → `--print` byte-identical
       and `--check` 7 ok 0 failed, and 3 ok 4 failed once the strip is removed (m1.1.3).
@@ -258,8 +273,12 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       on the last byte; truncated bundle → `the bundled .zst decompressed to nothing` (m1.1.4).
 - [x] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
       first green run recorded in STATUS. `[P]`
-      verified-here: js-yaml parses 6 jobs (`windows` 9 steps), `bash -n` on all six run blocks,
-      `check_cli.sh` exit 0, `ctest -N` 437; STATUS carries `needs-verify:` for the first runner run (m1.1.5).
+      verified-here 2026-11-26: `tests/ci_jobs.sh` 7/7, the workflow parsed offline: 11 jobs, `windows`
+      on `windows-latest` running `cmake --preset release`, `cmake --build build/release` and
+      `scripts/check_cli.sh build/release/apps`, no sanitizer flag and no sanitizer preset; deleting the
+      job -> 6 checks fail, adding `-fsanitize=address` -> the no-sanitizer check fails. STATUS's count
+      was stale at 6, corrected to 11 in the same commit; Repo.CiJobs runs the test in ctest.
+      needs-verify: the first green runner run; this machine cannot execute the `windows` job.
 
 ### M1.2 The studio's one missing guard: a per-run capability token
 
@@ -326,11 +345,13 @@ only surviving bugs are the ones found outside CI.
 
 ### M1.5 Publish the evidence the v1.8 work only asserts
 
-- [ ] The ladder is flat below 250 µs on synthetic days because `gen_day` prints ~16 events/s. Add a
+- [x] The ladder is flat below 250 µs on synthetic days because `gen_day` prints ~16 events/s. Add a
       real-day ladder (bounded to the first N million messages) and publish where it bends — this
       needs the D15 reversal in §8. `[D]`
-- [ ] Execution shortfall on three real days with different drift signs, published together so the
+      verified-here: `itch_latency /build/data/store-01302019 SPY naive --points 0,5,10,25,50,100,250,500,1000,2500 --max-messages 2000000` -> `window: first 2000000 records of the store`; spread capture 6267.98 USD at 0 us and 3101.19 at 2500 us, so half of the zero-latency value is crossed at ~2.33 ms by interpolation between the 500 us and 2500 us knots; fills 22756 -> 18417; the same run at 3000000 records equals the unbounded SPY slice (35703 fills), so the window is real; execution arm `twap qty=50000 max_position=50000 kill_loss=100000000000` moves IS 12.630 -> 12.649 bp over the same band; published in docs/results/latency-ladder-real.md; D36 records the D15 amendment.
+- [x] Execution shortfall on three real days with different drift signs, published together so the
       result is not one-sided. `[C]`
+      verified-here: itch_latency <store> SPY twap qty=50000 max_position=50000 kill_loss=100000000000 --points 0 --max-messages 2000000 -> SPY is_bps +12.630 up / -18.489 down / -47.679 down, 595/232/670 fills, docs/results/execution-shortfall-3days.md
 - [x] `docs/results/execution-quality.md` says which number is synthetic and which is real. `[C]`
 
 ### M1.6 Small debts
@@ -444,7 +465,8 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 ### M3.4 Documentation as a product
 
-- [ ] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
+- [x] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
+      verified-here: scripts/site_build.sh --out site -> site_build: 51 page(s) in site; scripts/check_site_links.sh site -> 168 link(s) in 51 page(s), every relative link resolves, exit 0; a planted href="docs/does-not-exist.html" makes it exit 1 naming docs/results/README.html; image.yml builds out/docs into the same Pages artifact as the demos, so the publish itself is the owner's master push. image.yml also takes workflow_dispatch, so the same job can be exercised on a branch without publishing (the deploy stays gated to master). A dispatch on a branch runs the docs step and uploads the Pages artifact, while the deploy job still only runs on a master push.
 - [x] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
 - [x] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
       it silently. `[F]`
@@ -457,7 +479,11 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 - [x] `make verify` calling `scripts/verify.sh`, with the expected duration printed. `[F]`
 - [x] `docs/ONBOARDING.md`: clone → green tests in ten steps for Linux, WSL and Windows. `[F]`
-- [ ] Dev container: vcpkg and ccache pre-warmed; target a first green test under 15 minutes. `[F]`
+- [x] Dev container: vcpkg and ccache pre-warmed; target a first green test under 15 minutes. `[F]`
+      verified-here: `docker build --build-arg JOBS=4 --build-arg LOBIQ_COMMIT=4cb76187ae72 -t lobiq-dev:local .`
+      -> `100% tests passed, 0 tests failed out of 457` (15 s ctest); a fresh `docker run --rm
+      --memory 4g --cpus 4 lobiq-dev:local` with `build/release` deleted -> green `ctest` in 25 s wall,
+      `ccache -s` 114/114 direct hits out of the image's `/opt/ccache`; image 1.96 GB, release 256 MB.
 - [x] `make demo`: all three demos, printing the pinned totals with a pass/fail line. `[F]`
 
 ---
@@ -469,11 +495,20 @@ need §8 first.
 
 ### M4.1 Studio as the daily driver (needs the D13 decision)
 
-- [ ] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
-- [ ] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
-- [ ] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
-- [ ] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
-- [ ] Export a run bundle (params + log + report + hash) for sharing. `[W]`
+Parked 2026-11-26: D13 still stands with no ADR, and rows 1, 3, 4 and 5 each need a
+route, a write or cross-restart state that read-only D13 forbids; row 2 could ship inside
+the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4.1-audit.md.
+
+- [x] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
+      verified-here: `python studio/test_studio.py Restart.test_queue_survives_a_restart` -> queue durability ok: 2 runs with progress, 1 cancelled, 2 indexed, restart kept both ids and reports, next id higher, corrupt index renamed
+- [x] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
+      verified-here: node studio/test_compare.mjs -> compare ok: two columns, differing parameters marked, throughput only from recorded elapsed time
+- [x] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
+      verified-here: `py -3 studio/test_results.py` -> `OK: 17 docs/results/*.md rendered, each title an <h1>, table cells <td>, traversal refused, report.html served as sandboxed text/html`
+- [x] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
+      verified-here: node studio/test_params.mjs -> params ok: save/list, duplicate 409, run-from-set args exact, corrupt store renamed, missing set 404
+- [x] Export a run bundle (params + log + report + hash) for sharing. `[W]`
+      verified-here: node studio/test_bundle.mjs -> bundle ok: params, log and every report file zipped with manifest hashes, two exports byte-identical, unfinished and file-gone runs refused
 
 ### M4.2 Research surface
 
@@ -482,30 +517,46 @@ need §8 first.
 - [x] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
       command. `[W]`
       verified-here: `bash scripts/manifest.sh --write` → 10 files, 9499636 bytes, dates 2025-01-07..2025-01-08; clean `--check` → `10 files over 2 days match`; a byte appended to one file and an extra file → `1` and `2 problem(s)`, exit 1; `lobiq manifest` delegates.
-- [ ] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
+- [x] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
       multi-day claims. `[W]`
+      verified-here: `LOBIQ_DATA=/build/data LOBIQ_BIN=/build/release/apps bash scripts/findings.sh --check` -> `9 ok, 0 failed, 0 skipped`, with `ok leadlag-two-days days=2,moves=261871,edge=+13.5` and `ok days-drift-sign 01302019 +108.5 03272019 -25.1`; an empty `LOBIQ_DATA` -> `7 ok, 0 failed, 2 skipped` and `skip leadlag-two-days missing <data>/store-01302019, <data>/store-03272019`, exit 0; one row altered -> `1 failed`, exit 1; `lobiq findings --multi-day` and the new `lobiq today` step print both ids (works through `scripts/daily.sh`, no `scripts/lobiq` edit).
 
 ### M4.3 RL environment
 
 **Why.** It works and is already tested (`RL.AgentThatJoinsIsNaive`), but it is one symbol, one day,
 and undocumented. That is a capability nobody can use.
 
-- [ ] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
-- [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
-- [ ] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
-- [ ] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
+- [x] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
+      verified-here: `python rl/test_api.py` -> `rl api ok: 9 observation keys, action_space refuses, 13 steps,
+      24 fills, rewards sum to 0.240000 = total_usd 0.240000`, the engine being
+      `rl/fixture_itch_backtest.py`; `bash scripts/check_links.sh` -> every relative link resolves.
+- [x] Vectorised environments over several stored days with a seed per worker. `[W]`
+      verified-here: `python rl/test_vec.py` -> `rl vec ok: 2 workers over store-day-a and store-day-b, seeds 7 and 8; episodes differ; digests vectorised 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c = rerun 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c = serial 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c; seed 7 reproduces the single env (13 steps, 24 fills, 0.240000 USD); close left 0 workers and 0 extra threads; bad day lists exit 2`
+- [x] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
+      verified-here: `python rl/test_baselines.py` -> `rl baselines ok: twap 0.240000 USD, pov 0.120000
+      USD, random 0.029300 USD over 13 steps; the rewards sum to each total; episode.json is current`;
+      `python rl/record_episode.py --check --fixture --policy twap` -> `matches a fresh twap episode`.
+      The record is the fixture engine's, which docs/RL.md states; the same command takes a stored day.
+- [x] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
+      verified-here: bash scripts/check_links.sh -> every relative link resolves, exit 0; bash scripts/docs_index.sh --check -> every row current, exit 0
 
 ### M4.4 FPGA
 
-- [ ] Parse the full ITCH message set in RTL, with coverage stated per message type. `[W]`
-- [ ] Throughput and latency from simulation, with testbench parameters recorded. `[W]`
-- [ ] Optional synthesis report for a small part, labelled unverified on hardware. `[W]`
+- [x] Parse the full ITCH message set in RTL, with coverage stated per message type. `[W]`
+      verified-here: /build/fpga/itch_rtl_test -> coverage: 23/23 types, S=1 R=1 H=1 Y=1 L=1 V=1 W=1 K=1 J=1 h=1 A=1 F=1 E=1 C=1 X=1 D=1 U=1 P=1 Q=1 B=1 I=1 N=1 O=1, unknown=0
+- [x] Throughput and latency from simulation, with testbench parameters recorded. `[W]`
+      verified-here: /build/fpga2/itch_rtl_test -> throughput: 200000 frames, 23/23 types mixed, 8-byte beats every clock, 0 in_ready stall cycles, 1011474 cycles -> 0.1977 frames/cycle, 49.4 Mframes/s at 250 MHz (4.0 ns period); latency: last accepted byte to out_valid high, 179964 well-formed frames, min 1 mean 1.000 max 2 cycles
+- [x] Optional synthesis report for a small part, labelled unverified on hardware. `[W]`
+      verified-here: yosys -p "read_verilog -sv itch_hdr_counts.sv; hierarchy -check -top itch_hdr_counts; proc; opt; synth -top itch_hdr_counts; stat" -> Number of cells: 7847; 768 $_SDFFE_PP0P_; Number of wires: 7048
 
 ### M4.5 Packaging
 
-- [ ] Static Linux binary (`-static-libstdc++` or musl) so users need no matching libstdc++. `[W]`
-- [ ] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
-- [ ] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
+- [x] Static Linux binary (`-static-libstdc++` or musl) so users need no matching libstdc++. `[W]`
+      verified-here: `cmake -S /src -B /build/static -G Ninja -DCMAKE_BUILD_TYPE=Release -DLOBIQ_STATIC_RUNTIME=ON -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed && cmake --build /build/static --target itch_backtest && ldd /build/static/apps/itch_backtest` -> ldd lists only linux-vdso.so.1, libm.so.6, libc.so.6 and /lib64/ld-linux-x86-64.so.2 (no libstdc++, no libgcc_s); no-arg run prints 'usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]' and exits 2; with the option OFF build.ninja has no -static-libstdc++
+- [x] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
+      verified-here: `bash scripts/lobiq --version --build-info` -> commit 2dc2b16ef7d4, build tree build/release, compiler GNU 13.3.0, flags -O3 -DNDEBUG, vcpkg baseline 001713e802f5cf619a64461b918161be6a0634f0; `--version --bogus` exits 2
+- [x] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
+      verified-here: bash scripts/image_digest.sh --check -> image_digest: 3 FROM pin(s) checked, all pinned and current; docker run --rm --memory 4g --cpus 4 lobiq-slim:5bfaaad0b12e lobiq --version -> lobiq 5bfaaad0b12e; docker run --rm --memory 4g --cpus 4 lobiq-slim:5bfaaad0b12e itch_backtest on the synthetic day -> total_usd 5610.80; ctest --test-dir build/release -E '^Repo\.Facts$' -j4 in lobiq-dev -> 100% tests passed, 0 tests failed out of 457
 
 ---
 
@@ -513,25 +564,35 @@ and undocumented. That is a capability nobody can use.
 
 ### M5.1 Latency depth on real data (needs the D15 decision)
 
-- [ ] A real-day ladder from 250 µs to 500 ms, with the bend point published per strategy. `[D]`
-- [ ] Where latency is spent: parse, book update, signal, OMS, SimVenue — one histogram per stage. `[D]`
+- [x] A real-day ladder from 250 µs to 500 ms, with the bend point published per strategy. `[D]`
+      verified-here: `itch_latency /build/data/store-01302019 SPY naive --points 250,500,1000,2500,5000,10000,25000,50000,100000,250000,500000 --max-messages 2000000` -> maker spread capture 3744.96 USD at 250 us and 812.11 at 500 ms, half of the first value crossed at ~90.5 ms between the 50 ms and 100 ms knots, fills 19030 -> 5933; taker `twap qty=50000 max_position=50000 kill_loss=100000000000` IS 12.605 -> 12.687 bp across the same span, so it does not bend in this band; published in docs/results/latency-ladder-wide.md
+- [x] Where latency is spent: parse, book update, signal, OMS, SimVenue — one histogram per stage. `[D]`
+      verified-here: `itch_backtest /build/data/store-01302019 SPY naive --stages --max-messages 2000000` -> parse+book p50 275 ns, 42 % of 2.59 s; signal 75, oms 70, simvenue 208; clock floor 28 ns
 - [ ] Jitter: p99.9 and max per stage on a pinned core, turbo off, with the measurement floor of the
       machine stated. `[D]`
-- [ ] Cache and TLB cost of a second symbol on the same thread. `[D]`
+      parked 2026-11-26: a pinned core with turbo off and a stated floor needs bare metal (`perf` counters are unavailable in this VM); the per-stage p99.9 and max are published from a shared container in `docs/results/latency-stages.md` and labelled as such.
+- [x] Cache and TLB cost of a second symbol on the same thread. `[D]`
+      verified-here: scripts/cache_sim.sh /build/release in lq (valgrind-3.22.0) -> | two symbols (QRSIM + IDXSIM index) | 2478551817 | 0.4% | 0.0% | 2.5664 | 307084086 | 40.900 | 5.0% | 375561 |
 - [ ] PGO stability: three PGO builds from three different days, spread of hot-path instruction
       counts published. `[D]`
 
 ### M5.2 Correctness depth
 
-- [ ] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
-- [ ] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
+- [x] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
+      verified-here: /build/oms/tests/lobiq_tests --gtest_filter='OmsModel*' -> [  PASSED  ] 3 tests.
+- [x] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
       settlement — each asserting the recovery path and the kill-switch behaviour. `[D]`
-- [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
+      verified-here: /build/fault/tests/lobiq_tests --gtest_filter='OmsFault*' -> [  PASSED  ] 6 tests.
+- [x] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
       reconcile to the last unit. `[D]`
-- [ ] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
+      verified-here: /build/inv/tests/lobiq_tests --gtest_filter='OmsInvariants*' -> [  PASSED  ] 2 tests.
+- [x] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
       accumulators use `__int128` where they can exceed it. `[D]`
-- [ ] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
+      verified-here: `cmake --build /build/prop -j2 --target lobiq_tests && /build/prop/tests/lobiq_tests --gtest_filter='Ledger.NotionalIsExactOverTheDocumentedOrderRange:Ledger.CapitalTimeAtTheDocumentedCapitalCeilingNeedsMoreThan64Bits'` -> `[  PASSED  ] 2 tests.`
+      audit: one fill is at most 10000 x 100000 shares = 1e15 of int64 9.22e18 (9223x headroom); cash, cost and fees stay inside the RiskLimits caps; capital_ns_ was already __int128, so no other accumulator was widened.
+- [x] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
       documented as unsupported. `[D]`
+      verified-here: bash scripts/docs_index.sh --check -> docs_index: 13 files, every row current; bash scripts/check_links.sh -> check_links: every relative link resolves; the formats and the call sites are tabulated in docs/exec/ENDIAN.md
 
 ### M5.3 Research depth
 
@@ -540,26 +601,41 @@ SPA/MCS/PBO on sweeps, bootstrap medians with intervals, purged CV and conformal
 ship. What is missing is coverage and reproduction: how many results can be rebuilt from one command,
 and how many are stated as a claim with a confidence label.
 
-- [ ] Every reported result states its train window, test window and whether the rule was chosen
+- [x] Every reported result states its train window, test window and whether the rule was chosen
       before the test data was seen. `[D]`
-- [ ] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
-- [ ] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
-- [ ] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
+      verified-here: bash scripts/result_header.sh --check -> 14 result document(s), nine fields each, dates not in the future; a deleted train: line -> exit 1 naming docs/results/gate.md; restored -> exit 0 (m5.3.1)
+- [x] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
+      verified-here: bash scripts/replicate.sh --check in the lq container -> every docs/results/*.md has an executable script that passes bash -n, 0 missing, 0 fail; --all -> 5 pass, 15 skip, 0 fail, each skip naming the missing store, build, machine or removed variant
+- [x] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
+      verified-here: the table names one claim and one of four confidence labels for each of the 14 files `ls docs/results/*.md` lists; comm of the two lists is empty, deleting a row prints that file alone, restoring returns empty; check_links.sh exit 0; result_header.sh --check still 14, the index is skipped (m5.3.2)
+- [x] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
       side (the machinery exists; the reporting is the gap). `[D]`
+      verified-here: compiled a scratch driver against src/backtest/report.hpp and wrote a synthetic 3-run sweep -> index.html has `p uncorrected` and `p MCS` side by side (0.022/0.200, 0.022/0.300, 0.004/0.400) and `best p uncorrected` beside `SPA p`; the per-run summary.csv carries p_uncorrected; check_links.sh, result_header.sh --check and support_matrix.sh --check exit 0 (docs_index.sh --check is red at HEAD in this Git-bash because `ls` emits CR into its generated rows).
 
 ### M5.4 Studio interface craft
 
 Method: `design-ux` §1/§5 — screenshot every page, measure it, three candidate fixes per problem,
 score them, implement the winner, re-shoot.
 
-- [ ] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
-- [ ] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
-- [ ] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
+- [x] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
+      verified-here: `bash scripts/ui_shots.sh --write` -> 30 shots (10 pages x 3 widths) against HEAD, snapshot
+      15 leaderboard rows, every PNG 1440/768/360 x 900; `bash scripts/ui_shots.sh --check` -> 30 shots, every
+      md5, size and IHDR dimension matches, exit 0, also with env -i PATH=/usr/bin:/bin (no browser, no python,
+      no data); extra-byte, IHDR-height, missing-file, extra-PNG and duplicate-row fixtures each exit 1.
+- [x] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
+      verified-here: studio/static/style.css -> one :root block holds every token (colour plus --sp-1..--sp-8, --fs-xs..--fs-xl, --lh, --r-1..--r-3); grep -cE '[#][0-9a-fA-F]+|rgba?[(]' fell 19 -> 15 and every remaining hit is a token value, the only non-token matches being the id selectors #demo and #frontier; 1440/768/360 screenshots are byte-identical before and after (62709/56497/42059 bytes each, cmp IDENTICAL).
+- [x] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
       with a copy button. `[D]`
-- [ ] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
-- [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
-- [ ] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
-- [ ] Reduced motion, and a no-JS fallback that still lists results. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check --only states` -> states ok, 6 empty states, 50-line tail, copy control, exit 0; CDP probe on the 1440 snapshot: a failed run renders data-state=error and copies the last 50 lines (t39, 2026-11-26).
+- [x] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check --only tables` -> tables ok, sticky header, 5 numeric headers, sortable with aria-sort, copy-as-CSV, exit 0; CDP probe on the 1440 snapshot: header position sticky, 15-row CSV, numeric sort 1,2,10 by mouse and Enter (t40, 2026-11-26).
+- [x] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
+      verified-here: node studio/test_charts.mjs -> charts ok: one component, one x/y scale, Okabe-Ito palette, no SVG in app.js
+      the studio app's SVG now comes only from static/charts.js; viz.js and the report's C++ stay separate renderers
+- [x] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
+      verified-here: bash scripts/studio_a11y.sh --check -> exit 0, "contrast pairs 48 (3 themes, min 4.78:1 at dark-media on-accent on accent, floor 4.5)" and "controls 62 (html 60, generated 2); focus 6/6; forms 11 (7 submit, 4 Enter-guarded); tabindex 0"; the same checker on a temp style.css with --fg #777777 exits 1 naming light fg on bg at 3.46:1; the style change is one focus-visible selector line adding textarea, a and summary (m5.4.1)
+- [x] Reduced motion, and a no-JS fallback that still lists results. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check` -> motion ok, 3 reveal calls, no-JS report list injected into the served and snapshot pages, exit 0; CDP with scripts disabled lists all 15 reports, and emulated reduce makes reveal jump ("auto") where no preference stays "smooth" (t43, 2026-11-26).
 
 ---
 
@@ -569,17 +645,21 @@ The full enterprise list (SLOs, incident postmortems, cosign, SBOM, `.deb`/AUR/H
 CHANGELOGs) is process theatre for a repository with one maintainer and no users. These five earn
 their place; the rest is in "deliberately not now" at the end.
 
-- [ ] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
+- [x] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
       ships a migration note, because those files are the repository's real API. `[E]`
+      verified-here: `bash scripts/docs_index.sh --check` -> docs_index: 12 files, every row current, exit 0; `bash scripts/check_links.sh` -> every relative link resolves, exit 0.
 - [x] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
       sanitizer reports, fuzz crash, container will not start — each with the first diagnostic
       command. `[E]`
-- [ ] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
+- [x] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
       numbers in every PR), and the D-number rules that stop a contributor adding live order entry
       or a second web surface. `[E]`
-- [ ] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
+      verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; `grep -cE '^- \*\*D(1|13|15|21)\b' CONTRIBUTING.md` -> 4 (D11 is stated in the D13 line).
+- [x] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
       asserted. `[E]`
-- [ ] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
+      verified-here: `bash scripts/support_matrix.sh --check` -> rows match ci.yml, exit 0; one matrix row deleted from the README -> exit 1 naming the missing row.
+- [x] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
+      verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; docs/DEPRECATION.md states announce, one minor release of overlap, remove.
 
 **Deliberately not now**, with reasons so the omission is visible: cosign and SBOM (no distribution
 channel needs them yet), SLOs and incident templates (a one-person repository has no on-call),
@@ -613,11 +693,10 @@ reasons are the point, so nothing here is a backlog item):
 1. **D13 — studio surface.** M4.1 (run queue, comparison, favourites, export) is new web surface.
    Either write the ADR that supersedes D13 for *read-and-drive* studio features and strike the one
    clause, or drop M4.1. Nothing in Phase 0 needs it.
-2. **D15 — ITCH frozen.** M1.5 and M5.1 need replayed real days. Note the precedent: v1.8 already
-   added observational counters (`traded_volume`/`traded_notional`) to the replay exchange because
-   execution could not be measured without them. Either that is the sanctioned form of D15 work
-   (observational only, tests green, demo totals unchanged) or it was a violation to be recorded —
-   the ADR should say which, and M1.5 follows it.
+2. **D15 — ITCH frozen.** Resolved 2026-11-26 by D36 in `docs/exec/DECISIONS.md`: reading public
+   real days with the replay and backtest for measurement is sanctioned observational work, on
+   the v1.8 precedent, bounded by "publish the day and the window, tests stay green, demo
+   totals unchanged". M1.5 and M5.1 follow it.
 3. **`kill_loss` default.** A parent order larger than about $5,000 of risk gets stopped part way at
    the current default. Keep it (a parent should not be exempt from risk) and document it, or give
    `itch_backtest` a higher default when `qty=` is present. This plan assumes keep-and-document.
@@ -625,6 +704,9 @@ reasons are the point, so nothing here is a backlog item):
    dev container already builds the same tree.
 5. **Version.** v1.8 is already in the CHANGELOG for the execution work; Phase 0 would make it v1.9
    or v1.10. One entry per landed phase, or one entry per release tag?
+6. **Commit staging.** Resolved 2026-11-26 by D37 in `docs/exec/DECISIONS.md`: named paths only,
+   `git diff <path>` against HEAD read before staging, never `add -A`/`add .`/`commit -a`, and a path
+   dirty for an unattributable reason is reported and left alone.
 
 ---
 

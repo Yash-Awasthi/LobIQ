@@ -28,6 +28,44 @@ store() {  # S121025, 2025-12-10 or a path -> store directory
 }
 date_of() { local s=${1##*store-}; echo "20${s:5:2}-${s:1:2}-${s:3:2}"; }
 stamp() { date +%Y%m%dT%H%M%S; }
+commit_short() {  # git where there is history; the build's LOBIQ_COMMIT in an image, which has none
+    local c
+    c=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || true)
+    [ -n "$c" ] || c=${LOBIQ_COMMIT:-unknown}
+    echo "$c"
+}
+build_tree() {  # the configured tree whose cache records how the tools were built
+    local c
+    for c in "${LOBIQ_BUILD:-}" "$root/build/release" "$root/build/native" "$root/build/debug"; do
+        [ -n "$c" ] && [ -f "$c/CMakeCache.txt" ] && { echo "$c"; return; }
+    done
+    [ -n "$bin" ] && echo "${bin%/apps}"
+}
+build_info() {
+    local tree cache up compiler cver flags baseline c label
+    tree=$(build_tree)
+    cache=${tree:+$tree/CMakeCache.txt}
+    if [ -n "$cache" ] && [ -f "$cache" ]; then
+        up=$(sed -n 's/^CMAKE_BUILD_TYPE:[A-Z]*=//p' "$cache" | tr '[:lower:]' '[:upper:]')
+        compiler=$(sed -n 's/^CMAKE_CXX_COMPILER:[A-Z]*=//p' "$cache")
+        flags=$(printf '%s %s' "$(sed -n 's/^CMAKE_CXX_FLAGS:[A-Z]*=//p' "$cache")" \
+            "$(sed -n "s/^CMAKE_CXX_FLAGS_${up:-RELEASE}:[A-Z]*=//p" "$cache")" | sed 's/^ *//; s/ *$//')
+        for c in "$tree"/CMakeFiles/*/CMakeCXXCompiler.cmake; do
+            [ -f "$c" ] || continue
+            cver=$(grep -h -E '^set\(CMAKE_CXX_COMPILER_(ID|VERSION) ' "$c" |
+                sed 's/.*"\(.*\)").*/\1/' | paste -sd' ' -)
+        done
+    fi
+    baseline=$(sed -n 's/.*"builtin-baseline": *"\([^"]*\)".*/\1/p' "$root/vcpkg.json" 2>/dev/null || true)
+    label=${tree:-none}
+    case "$label" in "$root"/*) label=${label#"$root"/} ;; esac
+    printf 'lobiq %s\n' "$(commit_short)"
+    printf 'commit          %s\n' "$(commit_short)"
+    printf 'build tree      %s\n' "$label"
+    printf 'compiler        %s\n' "${cver:-unknown}${compiler:+ ($compiler)}"
+    printf 'flags           %s\n' "${flags:-unknown}"
+    printf 'vcpkg baseline  %s\n' "${baseline:-unknown}"
+}
 
 usage() {
     cat <<EOF
@@ -113,6 +151,8 @@ Other:
                                    changed, missing or extra file; --write records the days now on disk
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
+  lobiq --version [--build-info]   the tree's commit, the build tree's compiler and flags, and the
+                                   vcpkg baseline
 EOF
 }
 
@@ -120,6 +160,15 @@ cmd=${1:-help}
 shift || true
 case "$cmd" in
 help | -h | --help) usage ;;
+
+--version | -V)
+    case "${1-}" in
+    "") printf 'lobiq %s\n' "$(commit_short)" ;;
+    --build-info) build_info ;;
+    *) echo "lobiq: --version takes only --build-info" >&2; exit 2 ;;
+    esac
+    ;;
+--build-info) build_info ;;
 
 get)
     [ $# -gt 0 ] || die "usage: lobiq get DAY..."

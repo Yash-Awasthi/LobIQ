@@ -36,11 +36,11 @@ tree and run `scripts/repo_facts.sh --build build/release --write`.
 
 The `windows` job is the owner's own OS: `windows-latest`, the release preset, MSVC through
 `ilammy/msvc-dev-cmd`, the vcpkg baseline from `vcpkg.json`, then `ctest`, `scripts/check_cli.sh` and
-`scripts/findings.sh --check`. **needs-verify:** the first green run — the job was written and its YAML
-and every `run:` block validated offline (js-yaml parses 6 jobs; `bash -n` passes on all six run
-blocks), but it has not executed on a runner yet. Seven shell-script smoke tests are not registered on
-Windows because the scripts name binaries without the `.exe` suffix; `tests/CMakeLists.txt` prints that
-at configure time.
+`scripts/findings.sh --check`. **needs-verify:** the first green run: the job was written and its YAML
+and every `run:` block validated offline (`tests/ci_jobs.sh` counts 11 jobs and checks the `windows`
+one; `bash -n` passes on every block), but it has not executed on a runner yet. Seven shell-script
+smoke tests are not registered on Windows because the scripts name binaries without the `.exe` suffix;
+`tests/CMakeLists.txt` prints that at configure time.
 
 ## Verification (2026-11-23, container, v1.8 execution work)
 

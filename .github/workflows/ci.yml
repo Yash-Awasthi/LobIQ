@@ -174,7 +174,7 @@ jobs:
     # those back is a demo that would have been broken for its reader.
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -t lobiq .
+      - run: docker build --target release --build-arg LOBIQ_COMMIT="${GITHUB_SHA::12}" -t lobiq .
       - name: every demo, read-only and without capabilities
         run: |
           flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
@@ -260,10 +260,18 @@ jobs:
       # lying about what the layer contains.
       - name: the index lists every document in docs/exec
         run: scripts/docs_index.sh --check
+      - name: the README support matrix matches the CI matrix
+        run: scripts/support_matrix.sh --check
       - name: every subsystem diagram is current, and the page shows it
         run: scripts/diagrams.sh --check
       - name: every relative link in the docs resolves
         run: scripts/check_links.sh --check
+      # The site ships a different link set: a .md link becomes .html and a linked file is copied in.
+      # Build it the way the Pages job does, then check what actually came out.
+      - name: every relative link in the built site resolves
+        run: |
+          scripts/site_build.sh --out "$RUNNER_TEMP/site"
+          scripts/check_site_links.sh "$RUNNER_TEMP/site"
       - name: this machine meets the toolchain floor the README states
         run: scripts/toolchain.sh --check
       - name: no first-party header includes a heavy header it does not use

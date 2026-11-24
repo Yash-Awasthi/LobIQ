@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux, turbo on, AC power (docs/e
 date: 2026-10-13
 commit: be417ac
 seed: none
+train: none
+test: none
+chosen: none
 command: scripts/bench_max.sh
 raw: out/bench-max (not committed), logs in docs/results/max-performance.md
 -->

@@ -59,6 +59,11 @@ realized variance, volatility smiles and the ATM term structure, the alpha model
 accuracy-complexity front, an option's price and delta across spot. The published model pages use the
 same file. `studio/test_viz.mjs` (`Studio.Viz`) draws each one from a sample.
 
+The studio's own charts -- leaderboard comparison, equity curve with drawdown, Markov state graph,
+portfolio frontier and the model panels -- come from `static/charts.js`. One `chart()` call draws every
+series on one x scale and one y scale (never a second y-axis), series colours come from its exported
+Okabe-Ito palette, and only that file emits `<svg`; `studio/test_charts.mjs` proves all three.
+
 ## Snapshot
 
 `python3 studio/server.py --snapshot OUT` writes a read-only copy of the UI over the backtest

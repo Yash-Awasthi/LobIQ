@@ -114,6 +114,8 @@ inline void write_report(const std::string& dir, const std::string& symbol, cons
         {"max_drawdown_usd", report::num(risk.max_drawdown_usd)},
         {"longest_underwater_min", std::to_string(risk.longest_underwater)},
     };
+    // The run's own one-sided p-value next to the sweep-corrected one, so the cost of the search is visible.
+    if (std::isfinite(risk.psr)) rows.emplace_back("p_uncorrected", report::num(1 - risk.psr, 6));
     if (std::isfinite(mcs_p)) rows.emplace_back("mcs_p", report::num(mcs_p, 4));
     std::string csv = "key,value\n";
     for (const auto& [k, v] : rows) csv += k + "," + v + "\n";
@@ -225,20 +227,33 @@ inline void write_sweep_report(const std::string& dir, const std::string& symbol
                 report::num(usd(s.total)) + "</td><td>" + report::num(usd(s.spread)) + "</td><td>" + report::num(usd(s.inventory_pnl)) +
                 "</td><td>" + report::num(usd(s.fees)) + "</td><td>" + std::to_string(s.fills) + "</td><td>" +
                 std::to_string(s.max_abs_inventory) + "</td><td>" + std::to_string(s.divergence.diverted) + "</td><td>" +
-                report::num(r.risk.sharpe_annual) + "</td><td>" + report::num(r.risk.dsr, 3) + "</td><td>" + report::num(r.mcs_p, 3) +
-                "</td></tr>";
+                report::num(r.risk.sharpe_annual) + "</td><td>" + report::num(r.risk.dsr, 3) + "</td><td>" +
+                report::num(1 - r.risk.psr, 3) + "</td><td>" + report::num(r.mcs_p, 3) + "</td></tr>";
     }
     body += "<h2>Runs, best total first</h2><table><thead><tr><th>parameters</th><th>total</th><th>spread</th><th>inventory</th>"
-            "<th>fees</th><th>fills</th><th>max |inv|</th><th>diverted</th><th>Sharpe</th><th>DSR</th><th>MCS p</th></tr></thead><tbody>" +
-            rows + "</tbody></table>";
+            "<th>fees</th><th>fills</th><th>max |inv|</th><th>diverted</th><th>Sharpe</th><th>DSR</th><th>p uncorrected</th>"
+            "<th>p MCS</th></tr></thead><tbody>" + rows + "</tbody></table>";
     if (!trials.empty()) {
         std::vector<std::vector<std::string>> t;
-        for (const SweepTrials& x : trials)
-            t.push_back({x.symbol, std::to_string(x.runs), report::num(x.spa.p_consistent, 3), report::num(x.spa.p_upper, 3),
-                         std::to_string(x.in_mcs), report::num(x.pbo.pbo, 3), report::num(x.pbo.oos_loss, 3)});
+        for (const SweepTrials& x : trials) {
+            double best = NAN;
+            for (const SweepRun& r : runs) {
+                if (!x.symbol.empty() && !r.symbol.empty() && r.symbol != x.symbol) continue;
+                if (!x.symbol.empty() && r.symbol.empty() && trials.size() > 1) continue;
+                const double p = 1 - r.risk.psr;
+                if (std::isfinite(p) && (!std::isfinite(best) || p < best)) best = p;
+            }
+            t.push_back({x.symbol, std::to_string(x.runs), report::num(best, 3), report::num(x.spa.p_consistent, 3),
+                         report::num(x.spa.p_upper, 3), std::to_string(x.in_mcs), report::num(x.pbo.pbo, 3),
+                         report::num(x.pbo.oos_loss, 3)});
+        }
         body += "<h2>Overfitting checks</h2>" +
-                report::table({"symbol", "runs", "SPA p", "reality check p", "runs in 90% MCS", "PBO", "P(OOS loss)"}, t) +
-                "<p class=\"muted\">SPA p: Hansen's test that no run beats not trading, on minute PnL (stationary bootstrap). "
+                report::table({"symbol", "runs", "best p uncorrected", "SPA p", "reality check p", "runs in 90% MCS", "PBO",
+                               "P(OOS loss)"}, t) +
+                "<p class=\"muted\">p uncorrected: a run's own one-sided test that its Sharpe beats zero (1 - PSR), "
+                "printed next to the corrected p-values so the search over runs is visible. best p uncorrected: the "
+                "smallest of those across the symbol's runs. SPA p: Hansen's test that no run beats not trading, on "
+                "minute PnL (stationary bootstrap), corrected for the number of runs. "
                 "MCS: the runs not significantly worse than the best at 10%. PBO: the share of half-and-half splits of the "
                 "day in which the best run of one half ranks below the median in the other (docs/METHODS.md).</p>";
     }

@@ -19,6 +19,11 @@ endif()
 
 option(LOBIQ_FUZZ "Build libFuzzer targets (clang only)" OFF)
 
+# A binary handed to someone else should not need the libstdc++ of the machine it was built on.
+# GCC's own runtime is linked in; every other dependency is linked as configured. Off by default:
+# the normal build is what CI and ctest exercise.
+option(LOBIQ_STATIC_RUNTIME "Link the apps against static libstdc++/libgcc" OFF)
+
 # Reproducible binaries: two builds of the same commit, from two directories, should hash the same,
 # or "this binary is that source" is a claim nobody can check. Two things make them differ otherwise:
 # the absolute path of the build tree (in __FILE__ and in debug info) and the linker's random build id.

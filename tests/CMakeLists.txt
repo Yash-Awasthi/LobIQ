@@ -9,7 +9,7 @@ add_executable(lobiq_tests endian_test.cpp itch_test.cpp store_test.cpp gzip_tes
                          intensity_test.cpp net_test.cpp pm_test.cpp
                          tape_test.cpp spsc_test.cpp histogram_test.cpp
                          arb_test.cpp engine_test.cpp session_test.cpp pm_decoder_test.cpp
-                         exec_test.cpp ledger_test.cpp risk_test.cpp oms_test.cpp config_test.cpp arb_exec_test.cpp
+                         exec_test.cpp ledger_test.cpp risk_test.cpp oms_test.cpp oms_model_test.cpp oms_fault_test.cpp oms_invariants_test.cpp config_test.cpp arb_exec_test.cpp
                          sim_venue_test.cpp report_test.cpp quoter_test.cpp pool_test.cpp microstructure_test.cpp parallel_test.cpp surveil_test.cpp bestex_test.cpp markov_test.cpp mlofi_test.cpp lobster_test.cpp realism_test.cpp
                          garch_test.cpp hawkes_mv_test.cpp regime_test.cpp conformal_test.cpp overfit_test.cpp options_test.cpp symreg_test.cpp execution_test.cpp budget_test.cpp text_test.cpp error_test.cpp)
 target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data lobiq_strategies lobiq_quoters
@@ -18,7 +18,7 @@ target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data lobiq_strategies
 target_compile_definitions(lobiq_tests PRIVATE LOBIQ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 gtest_discover_tests(lobiq_tests)
 # RapidCheck instantiates the deprecated std::aligned_storage in user translation units.
-set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
+set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp oms_model_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
 
 # The book update path has to survive being compiled without exceptions: with -fno-exceptions a throw in
 # inline code is a build error, so this target is a proof and not a smoke test.
@@ -75,3 +75,16 @@ add_test(NAME Repo.Facts COMMAND ${PROJECT_SOURCE_DIR}/scripts/repo_facts.sh --b
 # 77 is `not a git checkout`: the facts are counted over `git ls-files` and an exported tree cannot check
 # them, which is a skip rather than a failure.
 set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+# Day resolution is checked from a fixture, so a change to the rule is a red test rather than a
+# review note.
+if(NOT WIN32)
+  add_test(NAME Repo.DailyResolve COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/daily_resolve.sh)
+  set_tests_properties(Repo.DailyResolve PROPERTIES TIMEOUT 120)
+endif()
+# The CI job list is asserted against STATUS.md, so a job that is dropped or picks up a sanitizer is a
+# red test rather than a review note.
+add_test(NAME Repo.CiJobs COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ci_jobs.sh)
+set_tests_properties(Repo.CiJobs PROPERTIES TIMEOUT 60)
+# A 100644 shell script is a file that exists and cannot run on a Linux checkout; Windows hides it.
+add_test(NAME Repo.ExecutableScripts COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/repo_exec_bits.sh)
+set_tests_properties(Repo.ExecutableScripts PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)

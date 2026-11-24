@@ -6,10 +6,14 @@ what is wrong before a reviewer does.
 ## Build and test
 
 ```bash
-docker build -t lobiq-dev .            # once; the same toolchain CI uses
+docker build --build-arg LOBIQ_COMMIT=$(git rev-parse --short=12 HEAD) -t lobiq-dev .  # once
 docker run --rm -it -v "$PWD:/work" lobiq-dev bash
-# inside: cmake --preset release && cmake --build build/release && ctest --test-dir build/release
+# inside, on your mounted tree (the image carries the deps and a warm ccache):
+# cd /work && cmake --preset release -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+#   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build build/release && ctest --test-dir build/release
 ```
+The image's own `/src/build/release` is already built and tested, so a quick check is
+`docker run --rm lobiq-dev ctest --test-dir /src/build/release -E '^Repo\.Facts$'`.
 
 On a Linux host with the vcpkg dependencies, `cmake --preset native && cmake --build build/native`
 works without the container. The presets are in `CMakePresets.json`; CI builds `debug`, `release`,
@@ -111,16 +115,33 @@ not a stale row.
   this machine is older than either, and fails when the floor moved without a new measurement in
   `docs/results/toolchain.tsv`. Raising the floor above CMake 3.28 breaks the apt path the container
   and CI both use, and nothing in the build needs a newer one, so the record is the deliverable.
-- **A result without its six fields is a number nobody can re-derive.** Every `docs/results/*.md` carries a
-  `result-header` block: machine, date, commit, seed, command and the raw file the numbers came from.
+- **A result without its nine fields is a number nobody can re-derive.** Every `docs/results/*.md` carries a
+  `result-header` block: machine, date, commit, seed, the train window, the test window, whether the
+  rule was chosen before the test data was seen, command and the raw file the numbers came from.
   `scripts/result_header.sh --check` fails on a missing field, a date in the future, a commit that is not
   a hash and a command that is still a placeholder; `--stamp` refreshes machine/date/commit from the
-  machine doing the work and leaves the three fields only an author knows.
+  machine doing the work and leaves the six fields only an author knows.
 - **An error says which layer raised it.** Throw `lobiq::Error(lobiq::Layer::X, "...")` from
   `src/core/error.hpp`; `tests/error_test.cpp` fails when any file under `src`, `apps` or `strategies`
   throws a bare standard exception, and checks that real throw sites carry their own layer. The book set's
   update path does not throw at all: it returns false, and `tests/no_throw_test.cpp` is compiled with
   `-fno-exceptions`, so a `throw` that creeps into the loop fails the build instead of the run (D34, D35).
+
+## Decisions that bound a pull request
+
+`docs/exec/DECISIONS.md` records what this repository has decided not to do, and a pull request meets
+those entries before a reviewer does: changing one needs a new id that supersedes it, not an argument
+in the diff.
+
+- **D1 - No live order entry.** No live venue, no order endpoint, no keys, no signing code;
+  `scripts/security_gates.sh` fails on all three. See [D1](docs/exec/DECISIONS.md).
+- **D13 - No new web surface.** HTTP stays read-only metrics plus the existing dashboard, with no `POST`
+  endpoint; a kill is tripped by a file in the run directory, so a killed run is reset only by hand
+  (D11). See [D13](docs/exec/DECISIONS.md).
+- **D15 - The ITCH side is frozen.** No further work on ITCH replay, book or backtest beyond keeping the
+  tests green. See [D15](docs/exec/DECISIONS.md).
+- **D21 - A paper fill is decided by the trade price, not by the feed's side.** A trade at p fills our
+  bid only if `p <= bid` and our ask only if `p >= ask`. See [D21](docs/exec/DECISIONS.md).
 
 ## The shape of a tool under apps/
 
@@ -150,3 +171,4 @@ that reported it as a run failure (`itch_backtest`); all three now exit 2.
 
 `plan.md` is the plan and the journal; `STATUS.md` is the current state; `docs/METHODS.md` has every
 model and estimator with its source; `docs/exec/` has the design decisions.
+Tools and flags are removed on a schedule, not without warning: [docs/DEPRECATION.md](docs/DEPRECATION.md).

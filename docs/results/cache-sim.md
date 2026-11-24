@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-11-25
 commit: d993897
 seed: none
+train: none
+test: none
+chosen: none
 command: scripts/cache_sim.sh
 raw: build/bench logs and the stored day, out/cache-sim (not committed)
 -->
@@ -31,7 +34,7 @@ machine's miss rate.
 
 - machine: 13th Gen Intel(R) Core(TM) i7-13650HX
 - kernel: Linux 6.18.58.1-microsoft-standard-WSL2, governor unknown, turbo unknown, THP always madvise never
-- build: `build/release`, commit 334806d
+- build: `build/release`, commit 334806d (first table); `/build/release` in the lq container, commit 1febbb4 (second table)
 
 | Loop | Instructions | D1 miss rate | LL miss rate | LL misses/event | Branches | Mispredicts/event | Mispredict rate | Events |
 |---|---|---|---|---|---|---|---|---|
@@ -41,3 +44,32 @@ machine's miss rate.
 
 3 rows, one thread, `gen_day 7 390` store and `data/sample/pm-20261009T1600-20min`.
 The same three rows appear in [gate.md](gate.md) with their instruction counts and digests.
+
+## One symbol against two, on the same thread
+
+Same store, same strategy, same build, one thread, and the whole 390-minute synthetic day as the
+event bound: `itch_backtest` over `QRSIM` alone, then over `QRSIM` with `IDXSIM` as an index
+symbol (`--index IDXSIM`). The store holds both symbols, the seed-7 `gen_day 7 390` day as QRSIM
+and a seed-8 day patched to locate 2 as IDXSIM, so the rows differ only in whether the second book
+and its feature row are read. Both trade the same 375561 target events, the count the tool
+prints on its own `events` line; the script refuses to publish if the two runs disagree. Build
+`/build/release`, commit 1febbb4, valgrind-3.22.0.
+
+| Run | Instructions | D1 miss rate | LL miss rate | LL misses/event | Branches | Mispredicts/event | Mispredict rate | Events |
+|---|---|---|---|---|---|---|---|---|
+| one symbol (QRSIM) | 1502813057 | 0.4% | 0.0% | 0.8947 | 188249563 | 18.720 | 3.7% | 375561 |
+| two symbols (QRSIM + IDXSIM index) | 2478551817 | 0.4% | 0.0% | 2.5664 | 307084086 | 40.900 | 5.0% | 375561 |
+
+The second symbol costs 65% more retired instructions, 88% more D1 misses and 2.9 times the LL misses
+per target event, while the traded book does not move: index messages never reach `exchange_event`,
+so the fills and PnL are the one-symbol run's, and the extra work is structural rather than a
+different sample. `MultiFeatures` keeps a second `TickBook` and a second `SymbolFeatures` and
+updates two index EMAs (0.1 s and 1.0 s) on every index message; the merge also decodes and queues
+every index message on the same thread, so the market-data queue is twice as deep and two books are
+live. Branch mispredicts per target event rise from 18.7 to 40.9 (3.7% to 5.0% of branches) because
+the predictor now serves two interleaved symbol streams.
+
+TLB: not answered here. cachegrind 3.22.0 simulates I1, D1 and one LL and has no TLB model at all;
+`--cache-sim=yes` prints no DTLB line, so a DTLB column would have to be invented and there is none.
+The row's cache half is the table above; its TLB half stays unmeasured by this tool and would need
+`perf stat` dTLB-loads/dTLB-load-misses on bare metal, the way PERF R11 does.

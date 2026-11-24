@@ -144,10 +144,12 @@ Measured here on the pinned base:
 
 | image | built from | id | size | check |
 |---|---|---|---|---|
-| `lobiq-dev` (toolchain) | `Dockerfile.dev` | `4b39329782e3` | 1.98 GB | `g++ 13.3.0`, `cmake 3.28.3`, `/opt/vcpkg_installed/x64-linux` present |
-| `lobiq` (runtime) | `Dockerfile` | `6640e9dab662` | 259 MB | `docker run --rm lobiq lobiq help` prints the tool list |
+| `lobiq-dev` (toolchain) | `Dockerfile` | `064e48a2a30c` | 1.96 GB | `g++ 13.3.0`, `cmake 3.28.3`, `/opt/vcpkg_installed/x64-linux`, a warm `/opt/ccache` and a tested `build/release` present |
+| `lobiq` (runtime) | `Dockerfile --target release` | `92b56e6235ad` | 256 MB | `docker run --rm lobiq:local lobiq help` prints the tool list |
 
-The dev image is `Dockerfile.dev`, not the runtime `Dockerfile`: `docker build -t lobiq-dev .` builds the
-runtime stage and gives you an image with no compiler in it, which is what `docs/ONBOARDING.md` said
-until this commit. `docker build --target build -t lobiq-dev .` also works and is what the `Dockerfile`
-header suggests; `Dockerfile.dev` is the same toolchain without the runtime stage.
+`Dockerfile`'s default target is the dev image: the toolchain, the vcpkg dependencies, a warm ccache and
+the release tree its own `ctest` ran, under `/src`. The runtime image is the `release` stage, so
+`docker build --target release -t lobiq .` is the one that ships; a plain `docker build -t lobiq-dev .`
+is the container a developer works in. Both take `--build-arg LOBIQ_COMMIT=$(git rev-parse --short=12 HEAD)`:
+the build context has no history, and `scripts/lobiq --version` reads that argument instead.
+`Dockerfile.dev` is still the same toolchain without the pre-built tree.

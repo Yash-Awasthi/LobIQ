@@ -546,6 +546,9 @@ TEST(Report, SweepReportCarriesSharpeAndDsr) {
     std::ifstream page(out.path / "index.html");
     const std::string html((std::istreambuf_iterator<char>(page)), {});
     EXPECT_NE(html.find("<th>DSR</th>"), std::string::npos);
-    EXPECT_NE(html.find("<td>" + lobiq::report::num(b.risk.dsr, 3) + "</td><td>0.250</td></tr>"), std::string::npos);
+    // The row gained a p-uncorrected column between DSR and p MCS, so the assertion spells it out.
+    EXPECT_NE(html.find("<td>" + lobiq::report::num(b.risk.dsr, 3) + "</td><td>" +
+                        lobiq::report::num(1 - b.risk.psr, 3) + "</td><td>0.250</td></tr>"),
+              std::string::npos);
     EXPECT_NE(html.find("<h2>Overfitting checks</h2>"), std::string::npos);
 }

@@ -1,3 +1,7 @@
+if(LOBIQ_STATIC_RUNTIME)
+  add_link_options(-static-libstdc++ -static-libgcc)
+endif()
+
 add_executable(itch_count itch_count.cpp)
 target_link_libraries(itch_count PRIVATE lobiq_core)
 

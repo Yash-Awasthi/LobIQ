@@ -35,13 +35,16 @@ namespace {
 constexpr const char* kUsage =
     "usage: itch_latency <store-dir> <symbol>[,...] <strategy> [key=value ...]\n"
     "                    [--points US,...] [--report DIR] [--index SYMBOL[,SYMBOL...]]\n"
+    "                    [--max-messages N]\n"
     "                    [--budget --target-bp BP [--fees MICRO_PER_SHARE] [--sizes SHARES,...]]\n"
     "  One-way latency in microseconds, applied to market data and to order entry at every point\n"
     "  (default 0,5,10,25,50,100,250,500,1000,2500). Strategies and venue keys are itch_backtest's.\n"
     "  --budget turns the ladder into a decision against --target-bp: the latency at which a maker\n"
     "  still breaks even, the latency past which an execution's shortfall exceeds the target, and\n"
     "  with --sizes the largest order whose shortfall stays under it. --fees is the per-share fee in\n"
-    "  micro-dollars (the repository's unit), applied as the venue's taker fee.";
+    "  micro-dollars (the repository's unit), applied as the venue's taker fee. --max-messages bounds\n"
+    "  every run to the first N records of the store, so a real day can be swept without replaying\n"
+    "  all of it.";
 
 struct Job {
     std::size_t point = 0, symbol = 0;
@@ -53,7 +56,8 @@ struct Job {
 int main(int argc, char** argv) {
     // The option check comes before the arity check: with one bad flag the useful message is the flag.
     if (!lobiq::app::known_options(argc, argv,
-                                   {"--points", "--report", "--index", "--budget", "--fees", "--target-bp", "--sizes"},
+                                   {"--points", "--report", "--index", "--budget", "--fees", "--target-bp",
+                                    "--sizes", "--max-messages"},
                                    kUsage))
         return 2;
     if (argc < 4) return std::fprintf(stderr, "%s\n", kUsage), 2;
@@ -93,6 +97,12 @@ int main(int argc, char** argv) {
                 if (sizes.empty()) return std::fprintf(stderr, "no sizes in --sizes\n%s\n", kUsage), 2;
                 std::sort(sizes.begin(), sizes.end());
             }
+            continue;
+        }
+        if (a == "--max-messages" && i + 1 < argc) {
+            const long long n = std::atoll(argv[++i]);
+            if (n < 0) return std::fprintf(stderr, "--max-messages must be >= 0\n%s\n", kUsage), 2;
+            base.max_messages = static_cast<std::uint64_t>(n);
             continue;
         }
         if ((a == "--points" || a == "--report" || a == "--index") && i + 1 < argc) {
@@ -229,6 +239,10 @@ int main(int argc, char** argv) {
     // Where the edge is gone and where it is halved, read off the ladder as it was measured. A run
     // that is already losing at zero latency has no edge to lose, and saying so is the point: the
     // shortfall curve is then the number worth reading (docs/METHODS.md "The latency ladder").
+    // A bounded sweep is a window, not the day: say which window on the same stream as the numbers.
+    if (base.max_messages != 0)
+        std::fprintf(stderr, "window: first %llu records of the store\n",
+                     static_cast<unsigned long long>(base.max_messages));
     const auto at_us = [](double v) { return std::to_string(static_cast<int>(v)) + " us"; };
     const std::string swept = "nowhere in 0.." + std::to_string(static_cast<int>(points.back())) + " us";
     for (std::size_t s = 0; s < symbols.size(); ++s) {

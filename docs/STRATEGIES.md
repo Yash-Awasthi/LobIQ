@@ -227,7 +227,8 @@ obs, reward, terminated, truncated, info = env.step((0, 0, 100))   # join both b
 
 The action is `(bid_offset, ask_offset, size)` in ticks behind the best (`-1` leaves a side empty) or
 `None`; the reward is the change in total PnL. `RL.AgentThatJoinsIsNaive` checks that an agent that
-always joins ends a day with exactly `naive`'s total.
+always joins ends a day with exactly `naive`'s total. The observation keys, the reward, the end of an
+episode and what the wrapper leaves out are in [docs/RL.md](RL.md).
 
 ### What the simulation does and does not model
 

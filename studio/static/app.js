@@ -1,4 +1,5 @@
 'use strict';
+import {chart, frame, palette, PALETTE} from './charts.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -6,6 +7,8 @@ const fmt = (x, d = 2) => x == null || Number.isNaN(x) ? '–' : Number(x).toLoc
 const bytes = n => n > 1e9 ? fmt(n / 1e9, 1) + ' GB' : n > 1e6 ? fmt(n / 1e6, 1) + ' MB' : fmt(n / 1e3, 0) + ' kB';
 const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
 const sign = x => x == null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
+const setState = (el, kind, msg, lines) => { if (el) el.innerHTML = LobiqUI.stateHtml(kind, msg, lines); };
+const reveal = el => LobiqUI.reveal(el);
 
 // A snapshot (lobiq studio --snapshot) is static files: reads come from snapshot.json, writes are refused.
 const SNAP = !!document.querySelector('meta[name=lobiq-snapshot]');
@@ -14,7 +17,7 @@ async function api(path, body) {
   if (SNAP) {
     SNAPDATA ??= await (await fetch('snapshot.json')).json();
     const found = !body && ({'/api/state': SNAPDATA.state, '/api/leaderboard': SNAPDATA.leaderboard, '/api/catalog': SNAPDATA.catalog,
-      '/api/paper': SNAPDATA.paper}[path]
+      '/api/paper': SNAPDATA.paper, '/api/results': SNAPDATA.results}[path]
       ?? (path.startsWith('/api/report?path=') && SNAPDATA.leaderboard.find(r => r.path === decodeURIComponent(path.slice(17)))));
     if (found) return found;
     // Markov chains and books the snapshot precomputed (server.py demo_results).
@@ -54,6 +57,14 @@ try { savedTheme = localStorage.getItem('lobiq-theme') || 'auto'; } catch {}
 setTheme(THEMES.includes(savedTheme) ? savedTheme : 'auto');
 $('#theme').onclick = () => setTheme(THEMES[(THEMES.indexOf($('#theme').textContent.slice(7)) + 1) % 3]);
 
+// A failed tool carries its own tail; data-copy is delegated so re-rendered blocks keep working.
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-copy]');
+  if (!b) return;
+  const pre = b.parentElement.querySelector('pre');
+  LobiqUI.copyText(pre ? pre.textContent : '').then(ok => toast(ok ? 'Copied' : 'Copy failed', !ok));
+});
+
 function toast(msg, bad) {
   const t = document.createElement('div');
   t.className = 'toast' + (bad ? ' bad' : '');
@@ -67,18 +78,21 @@ function show(tab) {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === tab));
   if (tab === 'leaderboard') loadLeaderboard();
+  if (tab === 'results') loadResults();
   if (tab === 'paper') loadPaper();
+  if (tab === 'backtest') loadParams();
   if (tab === 'live' && STATE?.jobs.some(j => j.running && j.spec.kind === 'live')) $('#dash').src = 'http://127.0.0.1:8088/';
   history.replaceState(null, '', '#' + tab);
 }
 $$('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
 window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'overview'));
 
-// A job: start it, stream its output into a <pre>, resolve with its final view.
-function runJob(spec, logEl, statusEl) {
-  return api('/api/jobs', spec).then(job => new Promise(resolve => {
+// A job: stream its output into a <pre>, resolve with its final view. Split from starting one, because
+// a saved set is already started by the server and only needs the same stream.
+function watchJob(job, logEl, statusEl) {
+  return new Promise(resolve => {
     if (logEl) logEl.textContent = '$ lobiq ' + job.args.join(' ') + '\n';
-    if (statusEl) statusEl.textContent = 'Running job #' + job.id + '…';
+    setState(statusEl, 'running', 'Running job #' + job.id + '...');
     const es = new EventSource('/api/jobs/' + job.id + '/stream');
     es.addEventListener('line', e => {
       if (!logEl) return;
@@ -88,12 +102,81 @@ function runJob(spec, logEl, statusEl) {
     es.addEventListener('done', e => {
       es.close();
       const v = JSON.parse(e.data);
-      if (statusEl) statusEl.textContent = `Job #${v.id} ${v.rc === 0 ? 'finished' : 'failed (exit ' + v.rc + ')'} in ${fmt(v.ended - v.started, 1)} s.`;
-      refresh();
-      api('/api/jobs/' + v.id).then(resolve);
+      api('/api/jobs/' + v.id).then(full => {
+        const text = logEl ? logEl.textContent : (full.lines || []).join('\n');
+        const took = fmt(v.ended - v.started, 1) + ' s.';
+        if (v.rc === 0) setState(statusEl, 'ok', 'Job #' + v.id + ' finished in ' + took);
+        else setState(statusEl, 'error', 'Job #' + v.id + ' failed (exit ' + v.rc + ') in ' + took, text);
+        refresh();
+        resolve(full);
+      }, err => { toast(err.message, true); resolve(null); });
     });
     refresh();
-  })).catch(e => { toast(e.message, true); if (statusEl) statusEl.textContent = e.message; });
+  });
+}
+function runJob(spec, logEl, statusEl) {
+  setState(statusEl, 'loading', 'Starting job...');
+  return api('/api/jobs', spec).then(job => watchJob(job, logEl, statusEl))
+    .catch(e => { setState(statusEl, 'error', e.message); toast(e.message, true); });
+}
+
+// Two finished runs side by side (row 6). /api/compare sends null for a field a run never recorded and
+// names it in not_recorded; the page shows a dash there and never fills the gap with a guess.
+const PICK = new Set();
+const dash = v => v == null || v === '' ? '<span class="muted">–</span>' : esc(v);
+function compareRow(name, a, b, differ) {
+  return `<tr${differ ? ' class="diff"' : ''}><td>${differ ? '≠ ' : ''}${esc(name)}</td><td>${dash(a)}</td><td>${dash(b)}</td></tr>`;
+}
+function renderCompare(c) {
+  const [a, b] = c.runs;
+  const el = $('#job-compare');
+  const head = `<thead><tr><th></th><th>${esc(a.label)}</th><th>${esc(b.label)}</th></tr></thead>`;
+  const body = rows => rows.length ? rows.join('') : '<tr><td colspan="3" class="muted">–</td></tr>';
+  const sec = (title, rows) => `<h3>${esc(title)}</h3><div class="scroll"><table>${head}<tbody>${body(rows)}</tbody></table></div>`;
+  const throughput = r => r.throughput
+    ? `${fmt(r.throughput.per_s, 3)} events/s (${r.throughput.events.toLocaleString()} events / ${fmt(r.elapsed_s, 3)} s)`
+    : null;
+  const missing = [];
+  for (const r of [a, b]) for (const [field, why] of Object.entries(r.not_recorded || {}))
+    missing.push(`${r.label}: ${field} not recorded (${why})`);
+  el.hidden = false;
+  el.innerHTML = `<h2>Two runs side by side</h2>
+    ${sec('Run', [compareRow('command', a.command, b.command, false), compareRow('throughput', throughput(a), throughput(b), false)])}
+    ${sec('Parameters', c.params.map(p => compareRow(p.name, p.a, p.b, p.differ)))}
+    ${sec('Totals, as the report wrote them', c.totals.map(t => compareRow(t.name, t.a, t.b, t.differ)))}
+    ${missing.length ? `<p class="muted">${missing.map(esc).join('; ')}.</p>` : ''}`;
+  reveal(el);
+}
+$('#job-compare').onclick = async () => {
+  const ids = [...PICK];
+  if (ids.length !== 2) return toast('Tick exactly two finished runs to compare');
+  try { renderCompare(await api('/api/compare?' + new URLSearchParams({a: ids[0], b: ids[1]}))); }
+  catch (e) { toast(e.message, true); }
+};
+
+// Row 9: one finished run as a zip. The server names the file and sends the digest of the bytes it
+// built; the page downloads those same bytes and shows that digest, so the file can be checked later.
+async function exportBundle(id, btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/bundle/' + id);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const digest = r.headers.get('X-Bundle-Digest') || '';
+    const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'run-' + id + '-bundle.zip';
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const el = $('#bundle-status');
+    if (el) el.innerHTML = 'Exported <code>' + esc(name) + '</code> (' + bytes(blob.size) + '), sha256 <code>' + esc(digest) + '</code>';
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // Overview, days, runs, jobs.
@@ -117,27 +200,30 @@ async function refresh() {
   ].map(([k, v]) => `<div class="card"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
   $('#days tbody').innerHTML = s.days.map(d => `<tr><td>${d.day}</td><td>${d.date}</td><td class="n">${d.symbols.toLocaleString()}</td>
     <td class="n">${bytes(d.bytes)}</td><td><button class="link" data-replay="${d.day}">replay</button></td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">No stores yet. Download a day or run the demos.</td></tr>';
+    || '<tr><td colspan="5">' + LobiqUI.stateHtml('empty', 'No stores yet. Download a day or run the demos.') + '</td></tr>';
   $$('[data-replay]').forEach(b => b.onclick = () => { show('analysis'); $('#an-form [name=kind]').value = 'replay'; syncAnalysis(); $('#an-form [name=day]').value = b.dataset.replay; $('#an-form').requestSubmit(); });
   const opts = s.days.map(d => `<option value="${d.day}">${d.date} (${d.day}, ${d.symbols} symbols)</option>`).join('');
   $$('select[name=day]').forEach(sel => { const v = sel.value; sel.innerHTML = opts; if (v) sel.value = v; });
   $('#runs tbody').innerHTML = s.runs.map(r => `<tr><td>${esc(r.run)}</td><td>${esc(r.status)}</td>
     <td class="n ${sign(parseFloat(r.summary.ledger_pnl_usd))}">${esc(r.summary.ledger_pnl_usd ?? '–')}</td><td class="n">${esc(r.summary.orders ?? '–')}</td>
-    <td>${r.report ? `<a href="${r.report}" target="_blank">report</a>` : `<button class="link" data-review="${esc(r.run)}">review</button>`}
+    <td>${r.report ? `<button class="link" data-report="${r.report}">report</button>` : `<button class="link" data-review="${esc(r.run)}">review</button>`}
     ${r.status === 'running or stopped' ? `<button class="link danger" data-kill="${esc(r.run)}">kill</button>` : ''}</td></tr>`).join('')
-    || '<tr><td colspan="5" class="muted">No live runs yet.</td></tr>';
+    || '<tr><td colspan="5">' + LobiqUI.stateHtml('empty', 'No live runs yet.') + '</td></tr>';
   $$('[data-review]').forEach(b => b.onclick = () => runJob({kind: 'review', run: b.dataset.review}, $('#job-log')).then(() => show('jobs')));
   $$('[data-kill]').forEach(b => b.onclick = () => confirm('Trip the kill switch for run ' + b.dataset.kill + '? Every paper order is cancelled.') &&
     api('/api/kill', {run: b.dataset.kill}).then(() => toast('Kill switch set'), e => toast(e.message, true)));
-  const row = j => `<tr><td>${j.id}</td><td><code>lobiq ${esc(j.args.join(' '))}</code></td>
+  const row = j => `<tr><td><input type="checkbox" data-pick="${j.id}" ${PICK.has(j.id) ? 'checked' : ''} aria-label="pick run ${j.id} for comparison"></td><td>${j.id}</td><td><code>lobiq ${esc(j.args.join(' '))}</code></td>
     <td class="${j.running ? '' : j.rc === 0 ? 'pos' : 'neg'}">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'exit ' + j.rc}</td>
     <td class="n">${fmt(((j.ended || Date.now() / 1000) - j.started), 1)} s</td>
-    <td>${j.report ? `<a href="${j.report}" target="_blank">report</a> ` : ''}<button class="link" data-log="${j.id}">log</button>
-    ${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
-  $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="5" class="muted">No jobs yet.</td></tr>';
-  $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li class="muted">None.</li>';
+    <td>${j.report ? `<button class="link" data-report="${j.report}/report.html">report</button> ` : ''}<button class="link" data-log="${j.id}">log</button>
+    ${!j.running ? `<button class="link" data-bundle="${j.id}">export</button> ` : ''}${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
+  $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="6">' + LobiqUI.stateHtml('empty', 'No jobs yet.') + '</td></tr>';
+  $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li>' + LobiqUI.stateHtml('empty', 'None.') + '</li>';
   $$('[data-log]').forEach(b => b.onclick = async () => { show('jobs'); $('#job-log').textContent = (await api('/api/jobs/' + b.dataset.log)).lines.join('\n'); });
   $$('[data-cancel]').forEach(b => b.onclick = () => api(`/api/jobs/${b.dataset.cancel}/cancel`, {}).then(refresh));
+  $$('[data-bundle]').forEach(b => b.onclick = () => exportBundle(b.dataset.bundle, b));
+  $$('[data-pick]').forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => c.checked ? PICK.add(+c.dataset.pick) : PICK.delete(+c.dataset.pick); });
+  LobiqTables.enhanceAll();
 }
 
 $('#get-form').onsubmit = e => { e.preventDefault(); runJob({kind: 'get', days: e.target.days.value.trim()}, $('#job-log')); show('jobs'); };
@@ -176,21 +262,66 @@ async function loadCatalog() {
     || '<option value="">No recordings: the bundled sample is missing</option>';
 }
 
-$('#bt-form').onsubmit = async e => {
-  e.preventDefault();
-  const f = e.target;
+// The exact spec the run form would send, shared by Run and Save so a set and a typed run cannot drift.
+const btSpec = f => {
   let strategy = f.strategy.value;
   if (strategy.endsWith(':')) strategy += f.arg.value.trim();
   const venue = Object.entries(CAT?.venues[+f.venue.value]?.params || {}).map(([k, v]) => `${k}=${v}`);
-  const spec = {kind: 'backtest', day: f.day.value, symbols: f.symbols.value.trim().toUpperCase(), strategy,
+  return {kind: 'backtest', day: f.day.value, symbols: f.symbols.value.trim().toUpperCase(), strategy,
     params: [...venue, ...changed($('#bt-params')), ...lines(f.extra.value)], sweeps: lines(f.sweeps.value)};
+};
+
+$('#bt-form').onsubmit = async e => {
+  e.preventDefault();
   $('#bt-result').innerHTML = '';
-  const job = await runJob(spec, $('#bt-log'), $('#bt-status'));
+  const job = await runJob(btSpec(e.target), $('#bt-log'), $('#bt-status'));
   if (!job?.report) return;
   const lb = await api('/api/leaderboard');
   const mine = lb.filter(r => r.group === job.report || r.path === job.report);
-  $('#bt-result').innerHTML = `<p><a href="${job.report}" target="_blank">Open HTML report</a></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
+  $('#bt-result').innerHTML = `<p><button class="link" data-report="${job.report}/report.html">Open HTML report</button></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
   bindRows($('#bt-result'), mine);
+  LobiqTables.enhanceAll($('#bt-result'));
+};
+
+// Saved parameter sets (row 8): a name plus the exact argv a run would get, under $LOBIQ_DATA.
+const setDate = t => new Date(t * 1000).toLocaleString();
+async function loadParams() {
+  const el = $('#params-list');
+  if (SNAP) { el.innerHTML = LobiqUI.stateHtml('empty', 'Read-only snapshot: saved sets live in $LOBIQ_DATA.'); return; }
+  let sets;
+  try { sets = await api('/api/params'); } catch (e) { el.innerHTML = LobiqUI.stateHtml('error', e.message); return; }
+  el.innerHTML = sets.length ? `<table><thead><tr><th>Name</th><th>Saved</th><th>Command</th><th></th></tr></thead><tbody>
+    ${sets.map(s => `<tr><td>${esc(s.name)}</td><td class="muted">${esc(setDate(s.created))}</td>
+      <td><code>lobiq ${esc(s.args.join(' '))}</code></td>
+      <td><button class="link" data-set-run="${esc(s.id)}">Run</button><button class="link danger" data-set-del="${esc(s.id)}">Delete</button></td></tr>`).join('')}
+    </tbody></table>` : LobiqUI.stateHtml('empty', 'No saved sets yet. Fill the form and save it above.');
+  $$('[data-set-run]', el).forEach(b => b.onclick = () => {
+    b.disabled = true;
+    api('/api/params/' + encodeURIComponent(b.dataset.setRun) + '/run', {})
+      .then(job => watchJob(job, $('#bt-log'), $('#bt-status')))
+      .catch(e => toast(e.message, true))
+      .finally(() => { b.disabled = false; });
+  });
+  $$('[data-set-del]', el).forEach(b => b.onclick = () => {
+    if (!confirm('Delete the saved set ' + b.dataset.setDel + '?')) return;
+    api('/api/params/' + encodeURIComponent(b.dataset.setDel) + '/delete', {})
+      .then(loadParams, e => toast(e.message, true));
+  });
+}
+const putSet = (name, overwrite) => api('/api/params', {name, spec: btSpec($('#bt-form')), overwrite});
+$('#set-save').onclick = async () => {
+  const name = $('#set-name').value.trim();
+  if (!name) return toast('Name the set first', true);
+  try {
+    await putSet(name, false);
+    toast('Saved set ' + name);
+    $('#set-name').value = '';
+    await loadParams();
+  } catch (e) {
+    if (!/already exists/.test(e.message) || !confirm(e.message + ' Replace it?')) return toast(e.message, true);
+    try { await putSet(name, true); toast('Replaced set ' + name); await loadParams(); }
+    catch (err) { toast(err.message, true); }
+  }
 };
 
 // Leaderboard.
@@ -211,7 +342,7 @@ const COLS = [
 let LB = [], SORT = ['dsr', -1], SHOWN = [];
 const SEL = new Set();
 function table(rows, pick) {
-  if (!rows.length) return '<p class="muted">No reports yet. Run a backtest or the demos.</p>';
+  if (!rows.length) return LobiqUI.stateHtml('empty', 'No reports yet. Run a backtest or the demos.');
   return `<table class="lb"><thead><tr>${pick ? '<th></th>' : ''}${COLS.map(([k, h]) => `<th data-k="${k}" class="${k === SORT[0] ? 'sorted' : ''}">${h}</th>`).join('')}</tr></thead>
     <tbody>${rows.map((r, i) => `<tr data-i="${i}" class="click">${pick ? `<td><input type="checkbox" data-sel="${esc(r.path)}" ${SEL.has(r.path) ? 'checked' : ''} aria-label="select for comparison"></td>` : ''}${COLS.map(([, , f]) => `<td>${f(r)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
@@ -236,26 +367,22 @@ function drawLeaderboard() {
   $$('[data-sel]', wrap).forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
   $$('th[data-k]', wrap).forEach(th => th.onclick = () => { SORT = [th.dataset.k, SORT[0] === th.dataset.k ? -SORT[1] : -1]; drawLeaderboard(); });
   bindRows(wrap, rows);
+  LobiqTables.enhance(wrap.querySelector('table'));
 }
 $('#lb-best').onchange = drawLeaderboard;
 
-const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8].map(k => getComputedStyle(document.documentElement).getPropertyValue('--c' + k).trim());
 $('#lb-compare').onclick = () => {
   const runs = LB.filter(r => SEL.has(r.path) && r.curve?.length).slice(0, PALETTE.length);
   const el = $('#compare');
   if (runs.length < 2) return toast('Tick at least two runs to compare');
-  const W = 760, H = 260, P = 40, all = runs.flatMap(r => r.curve).concat(0);
-  const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1, n = Math.max(...runs.map(r => r.curve.length));
-  const x = i => P + i * (W - 2 * P) / n, y = v => H - P - (v - lo) / span * (H - 2 * P);
-  const paths = runs.map((r, k) => `<path d="${[0, ...r.curve].map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')}" fill="none" stroke="${PALETTE[k]}" stroke-width="1.6"/>`).join('');
+  const series = runs.map((r, k) => ({name: `${r.strategy} / ${r.symbol} / ${r.label}`, color: palette(k),
+    pts: [0, ...r.curve].map((v, i) => [i, v])}));
   el.hidden = false;
-  el.innerHTML = `<h2>Cumulative PnL by minute</h2><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="PnL curves compared">
-    <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>${paths}
-    <text x="${P}" y="14" class="ax">${fmt(hi)} USD</text><text x="${P}" y="${H - 8}" class="ax">${fmt(lo)} USD</text>
-    <text x="${W - P}" y="${H - 8}" class="ax" text-anchor="end">${n} min</text></svg>
-    <ul class="plain legend">${runs.map((r, k) => `<li><i style="background:${PALETTE[k]}"></i>${esc(r.strategy)} · ${esc(r.symbol)} · ${esc(r.label)}:
+  el.innerHTML = `<h2>Cumulative PnL by minute</h2>${chart({label: 'PnL curves compared', series,
+    yfmt: v => fmt(v) + ' USD', xfmt: v => fmt(v, 0) + ' min'})}
+    <ul class="plain legend">${runs.map((r, k) => `<li><i style="background:${palette(k)}"></i>${esc(r.strategy)} / ${esc(r.symbol)} / ${esc(r.label)}:
     ${fmt(+r.summary.total_usd)} USD, Sharpe ${fmt(r.sharpe_annual)}, DSR ${fmt(r.dsr, 3)}</li>`).join('')}</ul>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 };
 $('#lb-csv').onclick = () => {
   const keys = ['strategy', 'symbol', 'label', 'path', 'sharpe_annual', 'psr', 'dsr', 'trials', 'max_drawdown_usd', 'longest_underwater_min',
@@ -268,22 +395,16 @@ $('#lb-csv').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
-// Equity curve and drawdown, inline SVG.
+// Equity curve and drawdown, through the shared chart component.
 function curve(cum) {
   if (!cum.length) return '<p class="muted">No minute PnL in this report.</p>';
-  const W = 760, H = 220, P = 36, pts = [0, ...cum];
-  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
-  const x = i => P + i * (W - 2 * P) / (pts.length - 1), y = v => H - P - (v - lo) / span * (H - 2 * P);
-  let peak = 0, dd = '';
-  pts.forEach((v, i) => { peak = Math.max(peak, v); dd += `${i ? 'L' : 'M'}${x(i)},${y(peak)} `; });
-  for (let i = pts.length - 1; i >= 0; i--) dd += `L${x(i)},${y(pts[i])} `;
-  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="cumulative PnL by minute">
-    <path d="${dd}Z" class="dd"/><line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>
-    <path d="${line}" class="eq"/>
-    <text x="${P}" y="14" class="ax">${fmt(hi)} USD</text><text x="${P}" y="${H - 8}" class="ax">${fmt(lo)} USD</text>
-    <text x="${W - P}" y="${H - 8}" class="ax" text-anchor="end">${pts.length - 1} min</text></svg>
-    <p class="muted">Cumulative PnL by minute; shaded: drawdown from the running peak.</p>`;
+  const pts = [0, ...cum], upper = [], lower = [];
+  let peak = 0;
+  pts.forEach((v, i) => { peak = Math.max(peak, v); upper.push([i, peak]); lower.push([i, v]); });
+  return chart({W: 760, H: 220, pad: 44, label: 'cumulative PnL by minute',
+    series: [{name: 'cumulative PnL', pts: pts.map((v, i) => [i, v]), color: palette(0)}],
+    areas: [{upper, lower, cls: 'dd'}], yfmt: v => fmt(v) + ' USD', xfmt: v => fmt(v, 0) + ' min'})
+    + '<p class="muted">Cumulative PnL by minute; shaded: drawdown from the running peak.</p>';
 }
 async function detail(r) {
   const full = await api('/api/report?path=' + encodeURIComponent(r.path));
@@ -293,7 +414,7 @@ async function detail(r) {
   const el = $('#detail');
   el.hidden = false;
   el.innerHTML = `<div class="row between"><h2>${esc(full.strategy)} on ${esc(full.symbol)} · ${esc(full.label)}</h2>
-    <a href="${full.path}/report.html" target="_blank">HTML report</a></div>
+    <button class="link" data-report="${full.path}/report.html">HTML report</button></div>
     <div class="cards">${card('PnL', fmt(+s.total_usd) + ' USD', sign(+s.total_usd))}${card('Spread captured', fmt(+s.spread_usd))}
     ${card('Inventory PnL', fmt(+s.inventory_usd))}${card('Fees net of rebates', fmt(+s.fees_usd))}${card('Adverse selection', fmt(+s.adverse_usd))}
     ${card('Sharpe, annualised', fmt(full.sharpe_annual))}${card('PSR (SR&gt;0)', fmt(full.psr, 3))}
@@ -305,7 +426,7 @@ async function detail(r) {
     ${card('Diverted shares', (+s.diverted_shares).toLocaleString())}
     ${card('PnL 95% interval', fmt(full.pnl_ci_low) + ' to ' + fmt(full.pnl_ci_high))}${card('P(losing day), bootstrap', fmt(full.p_loss * 100, 1) + '%')}</div>
     ${curve(full.curve)}<p class="muted">Interval and loss probability: circular block bootstrap of the minute PnL (2,000 resamples, blocks of about T<sup>1/3</sup> minutes).</p>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 }
 
 // Order book ladder.
@@ -332,7 +453,7 @@ async function loadBook() {
     const imb = (depth(b.bids) - depth(b.asks)) / (depth(b.bids) + depth(b.asks) || 1);
     $('#book-stats').innerHTML = ba && bb ? card('Mid', fmt((ba + bb) / 2, 4)) + card('Spread', fmt(ba - bb, 4)) +
       card('Micro-price (L1)', fmt(micro, 4)) + card('Depth imbalance', fmt(imb, 3)) : card('Book', 'one-sided or empty');
-  } catch (e) { toast(e.message, true); stopPlay(); }
+  } catch (e) { setState($('#ladder'), 'error', e.message); toast(e.message, true); stopPlay(); }
 }
 const stopPlay = () => { clearInterval(PLAY); PLAY = null; $('#book-play').textContent = 'Play'; };
 $('#book-form').onsubmit = e => { e.preventDefault(); loadBook(); };
@@ -346,9 +467,58 @@ $('#book-play').onclick = () => {
 
 // Analysis tools print Markdown; viz.js turns it into tables and the charts that read them.
 const markdown = src => vizRender(src);
+
+// Report HTML is served by the studio and shown in a sandboxed frame, not opened from a disk path.
+function showReport(path) {
+  if (SNAP) return window.open(path, '_blank');
+  const el = $('#report-view');
+  el.hidden = false;
+  el.innerHTML = `<div class="row between"><h2>HTML report</h2><button type="button" class="link" id="report-close">Close</button></div>
+    <iframe title="HTML report" sandbox src="/api/reportpage?path=${encodeURIComponent(path)}"></iframe>`;
+  $('#report-close').onclick = () => { el.hidden = true; el.innerHTML = ''; };
+  el.scrollIntoView({block: 'start', behavior: 'smooth'});
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-report]');
+  if (b) showReport(b.dataset.report);
+});
+
+// docs/results, rendered server-side from the repository's markdown.
+let RESULT_SHOWN = false;
+async function loadResults() {
+  const list = await api('/api/results').catch(() => []);
+  $('#results-list').innerHTML = list.length ? list.map(d => `<li><button class="link" data-result="${esc(d.name)}">${esc(d.title || d.name)}</button>
+    <div class="muted">${esc(d.summary || '')}</div></li>`).join('')
+    : LobiqUI.stateHtml('empty', 'No result documents.');
+  if (list.length && !RESULT_SHOWN) { RESULT_SHOWN = true; openResult(list[0].name); }
+}
+async function openResult(name) {
+  const el = $('#results-doc');
+  el.innerHTML = LobiqUI.stateHtml('loading', 'Rendering ' + name + '...');
+  try {
+    let html;
+    if (SNAP) {
+      await api('/api/results');
+      html = SNAPDATA.results_html?.[name];
+    } else {
+      const r = await fetch('/api/results/' + encodeURIComponent(name));
+      if (!r.ok) throw new Error(r.statusText);
+      html = await r.text();
+    }
+    el.innerHTML = html || LobiqUI.stateHtml('empty', 'Not in this snapshot.');
+  } catch (e) {
+    el.innerHTML = LobiqUI.stateHtml('error', e.message);
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-result]');
+  if (b) openResult(b.dataset.result);
+});
+
 function syncAnalysis() {
   const k = $('#an-form [name=kind]').value;
   $$('#an-form [data-for]').forEach(l => l.hidden = !l.dataset.for.split(' ').includes(k));
+  setState($('#an-status'), 'empty', 'Pick a tool.');
 }
 $('#an-form [name=kind]').onchange = syncAnalysis;
 $('#an-form').onsubmit = async e => {
@@ -371,6 +541,7 @@ $('#an-form').onsubmit = async e => {
     if (d) $('#an-out').innerHTML = show(d.text);
     return;
   }
+  setState($('#an-status'), 'loading', 'Running ' + kind + '...');
   const job = await runJob(spec, null, $('#an-status'));
   if (job) $('#an-out').innerHTML = show(job.lines.join('\n'));
 };
@@ -390,10 +561,11 @@ const paperCards = s => `<div class="cards">${PAPER_KEYS.filter(([k]) => k in s)
   `<div class="card"><div class="k">${h}</div><div class="v ${k === 'ledger_pnl_usd' ? sign(parseFloat(s[k])) : ''}">${esc(s[k])}</div></div>`).join('')}</div>`;
 async function loadPaper() {
   const list = await api('/api/paper').catch(() => []);
-  $('#paper-list').innerHTML = list.length ? `<table><thead><tr><th>Replay</th>${PAPER_KEYS.map(([, h]) => `<th>${h}</th>`).join('')}<th></th></tr></thead><tbody>
-    ${list.map(r => `<tr><td>${esc(r.name)}</td>${PAPER_KEYS.map(([k]) => `<td class="${k === 'ledger_pnl_usd' ? sign(parseFloat(r.summary[k])) : ''}">${esc(r.summary[k] ?? '–')}</td>`).join('')}
-    <td>${r.report ? `<a href="${r.report}" target="_blank">report</a>` : ''}</td></tr>`).join('')}</tbody></table>`
-    : '<p class="muted">No paper replays yet.</p>';
+  $('#paper-list').innerHTML = list.length ? `<table><thead><tr><th>Replay</th>${PAPER_KEYS.map(([k, h]) => `<th class="${k === 'kill' ? '' : 'n'}">${h}</th>`).join('')}<th></th></tr></thead><tbody>
+    ${list.map(r => `<tr><td>${esc(r.name)}</td>${PAPER_KEYS.map(([k]) => `<td class="${k === 'kill' ? '' : 'n '}${k === 'ledger_pnl_usd' ? sign(parseFloat(r.summary[k])) : ''}">${esc(r.summary[k] ?? '–')}</td>`).join('')}
+    <td>${r.report ? `<button class="link" data-report="${r.report}">report</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+    : LobiqUI.stateHtml('empty', 'No paper replays yet.');
+  LobiqTables.enhanceAll($('#paper-list'));
 }
 $('#paper-form').onsubmit = async e => {
   e.preventDefault();
@@ -405,7 +577,7 @@ $('#paper-form').onsubmit = async e => {
   await loadPaper();
   const name = job.report?.split('/').filter(Boolean).at(-1);
   const mine = (await api('/api/paper').catch(() => [])).find(r => r.name === name);
-  if (mine) $('#paper-result').innerHTML = paperCards(mine.summary) + `<p><a href="${mine.report}" target="_blank">Open the HTML report</a>: PnL over time, latency per stage, every arbitrage window.</p>`;
+  if (mine) $('#paper-result').innerHTML = paperCards(mine.summary) + `<p><button class="link" data-report="${mine.report}">Open the HTML report</button>: PnL over time, latency per stage, every arbitrage window.</p>`;
 };
 
 // Markov chain of the book: P(next move up) per state as a heat map and the state graph.
@@ -451,17 +623,17 @@ function drawMarkov(m) {
     <title>${spreadName(Math.floor(st.id / B) + 1, S)}, bid share ${fmt(st.imb_lo, 1)}-${fmt(st.imb_hi, 1)}: P(up) ${st.p_up < 0 ? 'unknown' : fmt(st.p_up, 2)}</title></circle>`; }).join('');
   const labels = Array.from({length: S}, (_, s) => `<text x="8" y="${54 + s * 120}" class="ax">${spreadName(s + 1, S)}</text>`).join('')
     + Array.from({length: B}, (_, k) => `<text x="${60 + (k + 0.5) * cw}" y="${H - 6}" class="ax" text-anchor="middle">bid share ${fmt(k / B, 1)}-${fmt((k + 1) / B, 1)}</text>`).join('');
-  $('#mk-graph').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Markov chain state graph">
+  $('#mk-graph').innerHTML = frame({W, H, label: 'Markov chain state graph', body: `
     <defs><marker id="mk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-    <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>${arcs}${nodes}${labels}</svg>`;
+    <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>${arcs}${nodes}${labels}`});
 }
 $('#mk-form').onsubmit = async e => {
   e.preventDefault();
   const f = e.target;
-  $('#mk-cards').innerHTML = '<p class="muted">Replaying the day…</p>';
+  setState($('#mk-cards'), 'loading', 'Replaying the day...');
   try {
     drawMarkov(await api('/api/markov?' + new URLSearchParams({day: f.day.value, symbol: f.symbol.value.trim().toUpperCase(), buckets: f.buckets.value})));
-  } catch (err) { $('#mk-cards').innerHTML = ''; toast(err.message, true); }
+  } catch (err) { setState($('#mk-cards'), 'error', err.message); toast(err.message, true); }
 };
 
 // Markowitz: mixes of the selected runs, risk against expected PnL. Weights are shares of capital
@@ -490,12 +662,10 @@ $('#lb-frontier').onclick = () => {
   const all = pts.concat(singles);
   const minVar = all.reduce((a, b) => b.sd < a.sd ? b : a);
   const best = all.filter(p => p.sd > 0).reduce((a, b) => b.m / b.sd > a.m / a.sd ? b : a);
-  const W = 760, H = 320, P = 52;
-  const xs = all.map(p => p.sd), ys = all.map(p => p.m);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const X = v => P + (v - x0) / ((x1 - x0) || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / ((y1 - y0) || 1) * (H - 2 * P);
-  const dots = pts.map(p => `<circle cx="${X(p.sd).toFixed(1)}" cy="${Y(p.m).toFixed(1)}" r="1.6" class="cloud"/>`).join('');
-  const lab = (p, text, cls) => `<circle cx="${X(p.sd)}" cy="${Y(p.m)}" r="5" class="${cls}"/><text x="${X(p.sd) + 8}" y="${Y(p.m) - 6}" class="ax">${esc(text)}</text>`;
+  const dots = pts.map(p => ({x: p.sd, y: p.m, r: 1.6, cls: 'cloud'}));
+  const marks = singles.map((p, i) => ({x: p.sd, y: p.m, label: runs[i].label, cls: 'single', color: palette(i)}))
+    .concat([{x: minVar.sd, y: minVar.m, label: 'least risk', cls: 'mark'},
+      {x: best.sd, y: best.m, label: 'best Sharpe', cls: 'mark'}]);
   const weights = p => runs.map((r, i) => p.w[i] >= 0.005 ? `${esc(r.label)} ${fmt(p.w[i] * 100, 0)}%` : '').filter(Boolean).join(', ');
   const el = $('#frontier');
   el.hidden = false;
@@ -503,35 +673,22 @@ $('#lb-frontier').onclick = () => {
     <p class="muted">Every mix of the ${n} selected runs, as shares of capital. Up is more expected PnL per day, left is
       less day-to-day risk; the upper-left edge of the cloud is the efficient frontier. Mixing runs whose PnL does not move
       together cuts risk faster than it cuts return.</p>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Markowitz efficient frontier">${dots}
-      ${singles.map((p, i) => lab(p, runs[i].label, 'single')).join('')}${lab(minVar, 'least risk', 'mark')}${lab(best, 'best Sharpe', 'mark')}
-      <text x="${W / 2}" y="${H - 10}" class="ax" text-anchor="middle">risk: standard deviation of daily PnL (USD)</text>
-      <text x="14" y="${H / 2}" class="ax" transform="rotate(-90 14 ${H / 2})" text-anchor="middle">expected daily PnL (USD)</text>
-      <text x="${P}" y="${H - P + 16}" class="ax">${fmt(x0)}</text><text x="${W - P}" y="${H - P + 16}" class="ax" text-anchor="end">${fmt(x1)}</text>
-      <text x="${P - 6}" y="${Y(y1) + 4}" class="ax" text-anchor="end">${fmt(y1)}</text><text x="${P - 6}" y="${Y(y0) + 4}" class="ax" text-anchor="end">${fmt(y0)}</text></svg>
+    ${chart({W: 760, H: 320, pad: 56, label: 'Markowitz efficient frontier', dots, marks,
+      xlab: 'risk: standard deviation of daily PnL (USD)', ylab: 'expected daily PnL (USD)', xfmt: fmt, yfmt: fmt})}
     <table><thead><tr><th>Portfolio</th><th class="n">Expected PnL / day</th><th class="n">Risk / day</th><th class="n">Sharpe (ann.)</th><th>Weights</th></tr></thead><tbody>
     ${[['Best Sharpe', best], ['Least risk', minVar]].map(([k, p]) => `<tr><td>${k}</td><td class="n">${fmt(p.m)}</td><td class="n">${fmt(p.sd)}</td>
       <td class="n">${fmt(p.m / p.sd * Math.sqrt(252))}</td><td>${weights(p)}</td></tr>`).join('')}</tbody></table>
     <p class="muted">${T} common minutes; means and covariances of minute PnL, scaled by ${T} for a day. In-sample: the same
       warning as any sweep applies.</p>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 };
 
 // Models tab: closed-form models from models.js, redrawn on every input.
+const short = v => Math.abs(v) >= 1e4 ? v.toExponential(1) : fmt(v, Math.abs(v) < 10 ? 2 : 0);
 function plot({series = [], dots = [], xlab = '', ylab = '', W = 520, H = 230}) {
-  const all = series.flatMap(s => s.pts).concat(dots.map(d => [d.x, d.y]));
-  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const P = 46, X = v => P + (v - x0) / ((x1 - x0) || 1) * (W - P - 12), Y = v => H - 34 - (v - y0) / ((y1 - y0) || 1) * (H - 50);
-  const path = s => `<path class="${s.cls}" d="${s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}"/>`;
-  const legend = series.filter(s => s.label).map((s, i) => `<text x="${W - 12}" y="${14 + 14 * i}" class="ax ${s.cls}-t" text-anchor="end">${esc(s.label)}</text>`).join('');
-  const short = v => Math.abs(v) >= 1e4 ? v.toExponential(1) : fmt(v, Math.abs(v) < 10 ? 2 : 0);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img">${dots.map(d => `<circle cx="${X(d.x).toFixed(1)}" cy="${Y(d.y).toFixed(1)}" r="${d.r || 2}" class="${d.cls || 'dot'}"/>`).join('')}
-    ${series.map(path).join('')}${legend}
-    <text x="${P}" y="${H - 18}" class="ax">${short(x0)}</text><text x="${W - 12}" y="${H - 18}" class="ax" text-anchor="end">${short(x1)}</text>
-    <text x="${P - 4}" y="${Y(y1) + 4}" class="ax" text-anchor="end">${short(y1)}</text><text x="${P - 4}" y="${Y(y0) + 4}" class="ax" text-anchor="end">${short(y0)}</text>
-    <text x="${(P + W) / 2}" y="${H - 4}" class="ax" text-anchor="middle">${esc(xlab)}</text>
-    <text x="10" y="${H / 2}" class="ax" text-anchor="middle" transform="rotate(-90 10 ${H / 2})">${esc(ylab)}</text></svg>`;
+  return chart({W, H, pad: 46, label: `${ylab || 'value'} by ${xlab || 'x'}`, legend: true,
+    series: series.map((s, i) => ({name: s.label, pts: s.pts, color: palette(i), dash: !!s.dash})),
+    dots, xlab, ylab, xfmt: short, yfmt: short});
 }
 const cards = (el, kv) => $('.out', el).innerHTML = kv.map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 const num = (f, n) => parseFloat(f.elements[n].value);
@@ -590,6 +747,6 @@ for (const [id, draw] of Object.entries(MODELS)) {
 }
 
 syncAnalysis();
-refresh().then(loadCatalog).then(loadPaper);
+refresh().then(loadCatalog).then(loadPaper).then(loadParams);
 setInterval(() => { if (STATE?.jobs.some(j => j.running)) refresh(); }, 3000);
 show(location.hash.slice(1) || (SNAP ? 'leaderboard' : 'overview'));

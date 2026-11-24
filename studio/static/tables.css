@@ -1,0 +1,8 @@
+/* Table chrome, shared by every data table: a header that stays while the body scrolls,
+   numbers in tabular figures, and a copy-as-CSV control. Colour and spacing come from style.css. */
+.scroll { max-height: 70vh; overflow-y: auto; }
+.scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--card); }
+.table-tools { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+th[data-sort-idx] { cursor: pointer; user-select: none; }
+th[data-sort-idx][aria-sort=ascending]::after { content: " ^"; }
+th[data-sort-idx][aria-sort=descending]::after { content: " v"; }

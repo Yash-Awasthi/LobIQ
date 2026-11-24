@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-10-31
 commit: 491e541
 seed: none
+train: none
+test: none
+chosen: none
 command: none: the compared variants were removed on 2026-10-09, the numbers are a record
 raw: not stored
 -->

@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-10-13
 commit: 736688a
 seed: none
+train: none
+test: none
+chosen: none
 command: scripts/surveillance.sh
 raw: 5 stored Nasdaq days under ~/data/stores (not in the repository)
 -->

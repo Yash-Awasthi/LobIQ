@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-10-13
 commit: e91da1b
 seed: none
+train: 2025-12-08, 2025-12-09
+test: 2019-10-18
+chosen: after-test-look
 command: scripts/study.sh
 raw: 5 stored Nasdaq days under ~/data/stores (not in the repository)
 -->

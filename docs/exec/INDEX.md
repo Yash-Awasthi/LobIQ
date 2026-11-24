@@ -18,6 +18,8 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | PHASES.md | phases, steps, checks, gates, status | E0.1 .. E7.n, G* |
 | ARCH.md | modules, threads, data flow, record format, file map | A* |
 | DESIGN.md | types, state machine, risk checks, ledger, sim model, arb algorithm | T*, S*, R*, L*, V*, X* |
+| FORMATS.md | the four on-disk formats and their versioning rule | FM* |
+| [ENDIAN.md](ENDIAN.md) | byte order and layout of each format, and why big-endian is unsupported | - |
 | SECURITY.md | trust boundaries, rules, grep gates | SEC* |
 | VENUE.md | exchange facts with sources, measured RTT and feed facts | F* |
 | REFS.md | references mapped to components | RF* |
@@ -43,6 +45,8 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | DECISIONS.md | Decisions | 66 |
 | DESIGN.md | Design | 137 |
 | DIAGRAMS.md | Diagrams | 32 |
+| ENDIAN.md | Endianness and alignment | 69 |
+| FORMATS.md | On-disk formats | 48 |
 | HW.md | Machine (measurement conditions) | 53 |
 | PERF.md | Build and runtime measurements | 284 |
 | PHASES.md | Phases | 125 |

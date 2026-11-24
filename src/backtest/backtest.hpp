@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -18,6 +19,7 @@
 
 #include "backtest/accounting.hpp"
 #include "backtest/risk.hpp"
+#include "backtest/stages.hpp"
 #include "core/endian.hpp"
 #include "data/store.hpp"
 #include "engine/replay_exchange.hpp"
@@ -42,6 +44,8 @@ struct Config {
     std::int64_t taf_max = 0;                     // micro-dollars per trade
     RiskLimits risk;
     bool check_identity = true;
+    // Opt-in per-stage histograms; null keeps the default run free of clock reads.
+    std::shared_ptr<StageTimers> stages;
 };
 
 // An order of ours as the strategy knows it from its own messages and the reports.
@@ -111,10 +115,13 @@ template <class Strategy>
 class Backtest {
    public:
     Backtest(Config c, Strategy& s)
-        : c_(c), s_(s), x_(c.exchange, c.fill_rule, 1 << 16), risk_(c.risk) {}
+        : c_(c), s_(s), x_(c.exchange, c.fill_rule, 1 << 16), risk_(c.risk), st_(c.stages.get()) {}
 
     // Quote changes within this many ticks of a working order keep the order (churn control).
     void set_hysteresis(std::uint32_t ticks) { hysteresis_ = ticks; }
+
+    // Stop after this many records (0 = the whole store). A real day is hundreds of millions.
+    void set_max_messages(std::uint64_t n) { max_messages_ = n; }
 
     // target: the traded symbol's locate; index: locates feeding cross-asset features.
     Summary run(const std::string& store, std::uint16_t target, std::vector<std::uint16_t> index) {
@@ -132,6 +139,8 @@ class Backtest {
         data::Record rec{};
         std::uint16_t loc;
         while (rd.next(rec, loc)) {
+            if (max_messages_ != 0 && seen_ >= max_messages_) break;
+            ++seen_;
             const std::uint64_t ts = itch::detail::read_header(rec.data).timestamp;
             drain(ts, false);
             const std::size_t slot =
@@ -178,6 +187,7 @@ class Backtest {
     };
 
     void exchange_event(const std::uint8_t* msg, std::size_t len, std::uint64_t ts) {
+        StageSample sample(st_, Stage::ParseBook);
         x_.on_itch(msg, len, [&](const engine::Event& e) { on_exchange(e, ts); });
         mark(ts);
         ++sum_.events;
@@ -262,15 +272,21 @@ class Backtest {
     void market_data(std::uint32_t id, std::uint64_t now) {
         const Md& m = md_[id - md_done_];
         const std::size_t slot = m.slot;
-        const bool changed = mf_->on_itch(slot, m.msg, m.len, m.seq);
+        bool changed;
+        {
+            StageSample sample(st_, Stage::ParseBook);
+            changed = mf_->on_itch(slot, m.msg, m.len, m.seq);
+        }
         if (slot == 0 && (m.msg[0] == 'A' || m.msg[0] == 'F'))
             max_ref_ = std::max(max_ref_, load_be64(m.msg + 11));
         if (slot == 0 && m.msg[0] == 'U') max_ref_ = std::max(max_ref_, load_be64(m.msg + 19));
         md_.pop_front();  // m is gone from here on
         ++md_done_;
         if (!changed || slot != 0) return;
-        queue_positions(mf_->book(0));
-        mf_->row(0, mf_->last_event().ts, row_.data());
+        {
+            StageSample sample(st_, Stage::Oms);
+            queue_positions(mf_->book(0));
+        }
         const bool quoting = now >= c_.start_ns && now < c_.stop_ns && !risk_.killed();
         const View v{now,        mf_->book(0), row_.data(), row_.size(), mf_->symbol(0).mid(),
                      inventory_, working_,     quoting,       acct_.total_pnl(),
@@ -279,10 +295,15 @@ class Backtest {
         // A killed risk layer rejects every order, so planning one only inflates the reject count:
         // the run is frozen, and what is left working is left to settle.
         if (now >= c_.start_ns && now < c_.end_ns && !risk_.killed()) {
-            if (quoting)
-                s_.decide(v, d);
-            else
-                flatten(v, d);
+            {
+                StageSample sample(st_, Stage::Signal);
+                mf_->row(0, mf_->last_event().ts, row_.data());
+                if (quoting)
+                    s_.decide(v, d);
+                else
+                    flatten(v, d);
+            }
+            StageSample sample(st_, Stage::Oms);
             act(v, d);
         }
     }
@@ -360,31 +381,47 @@ class Backtest {
 
     // Our message reaches the exchange.
     void arrive(std::uint32_t id, std::uint64_t ts) {
-        const Outgoing o = out_[id - out_done_];
-        out_.pop_front();
-        ++out_done_;
+        Outgoing o;
         auto sink = [&](const engine::Event& e) {
             engine::Event tagged = e;
             tagged.match = o.tag;  // our tag rides along for the report
             if (e.type == engine::EventType::Accepted) exchange_ref_[o.tag] = e.ref;
             on_exchange(tagged, ts);
         };
+        {
+            StageSample sample(st_, Stage::Oms);
+            o = out_[id - out_done_];
+            out_.pop_front();
+            ++out_done_;
+        }
         if (o.cancel) {
-            ++sum_.cancels;
-            // The strategy may cancel before its ack arrives; the exchange knows the order.
-            const auto it = exchange_ref_.find(o.tag);
-            if (it != exchange_ref_.end()) {
-                x_.cancel(it->second, 1, sink);
-                exchange_ref_.erase(it);
+            std::uint64_t ref = 0;
+            {
+                StageSample sample(st_, Stage::Oms);
+                ++sum_.cancels;
+                // The strategy may cancel before its ack arrives; the exchange knows the order.
+                const auto it = exchange_ref_.find(o.tag);
+                if (it == exchange_ref_.end()) return;
+                ref = it->second;
             }
+            {
+                StageSample sample(st_, Stage::SimVenue);
+                x_.cancel(ref, 1, sink);
+            }
+            StageSample sample(st_, Stage::Oms);
+            exchange_ref_.erase(o.tag);
             return;
         }
-        x_.submit(o.order, sink);
+        {
+            StageSample sample(st_, Stage::SimVenue);
+            x_.submit(o.order, sink);
+        }
         mark(ts);
     }
 
     // A report reaches the strategy.
     void report(std::uint32_t id) {
+        StageSample sample(st_, Stage::Oms);
         const engine::Event e = reports_[id - rep_done_];
         reports_.pop_front();
         ++rep_done_;
@@ -417,6 +454,7 @@ class Backtest {
     engine::ReplayExchange<> x_;
     Risk risk_;
     Accounting acct_;
+    StageTimers* st_;  // null unless Config::stages is set
     engine::EventQueue q_{4096};
     strategy::MultiFeatures* mf_ = nullptr;
     std::vector<double> row_;
@@ -429,6 +467,8 @@ class Backtest {
     std::int64_t inventory_ = 0;  // as the strategy knows it from reports
     std::uint64_t next_tag_ = 0, now_ = 0;
     std::uint32_t hysteresis_ = 0;
+    std::uint64_t max_messages_ = 0;  // 0 = the whole store
+    std::uint64_t seen_ = 0;
     std::uint64_t max_ref_ = 0;
     bool opened_ = false;                     // the arrival price is known
     std::uint64_t volume_at_open_ = 0;        // market volume when the window opened

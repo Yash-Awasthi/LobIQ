@@ -30,6 +30,7 @@ struct RunSpec {
     std::uint16_t target = 0;
     std::vector<std::uint16_t> index;
     std::uint32_t hysteresis = 0;
+    std::uint64_t max_messages = 0;  // stop after this many records; 0 = the whole store
 };
 
 struct StrategyEntry {
@@ -53,6 +54,7 @@ template <class S>
 Summary run_strategy(const RunSpec& r, S& s) {
     Backtest<S> bt(r.config, s);
     bt.set_hysteresis(r.hysteresis);
+    bt.set_max_messages(r.max_messages);
     return bt.run(r.store, r.target, r.index);
 }
 
