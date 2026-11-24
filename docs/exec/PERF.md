@@ -77,3 +77,38 @@ Conditions: HW.md H1-H12 (turbo off, CPU 4, no isolation yet). Counters per even
 - R21 Prediction-market parse tail. After R20 the p99 was still 2 us: market listings (`new_market`, 1.7% of messages, about 4 KB each) carry escaped text in fields the engine never reads, and any backslash sent the whole message to the tape parser (35k instructions each). Skipped strings may now hold escapes, checked by the tape's own rules (`JsonTape::valid_escapes`), so both paths still accept exactly the same input (property tests and `tape_fuzz` seeded with listings); the escape check jumps between backslashes instead of walking every byte. Listing decode 106.7M -> 30.9M instructions over the sample's 3,036 listings. Timed as R20 (CPU 4, turbo on, five interleaved replays of 20261009T160027Z, medians): parse p50 / p99 / p99.9 155 / 1,818 / 4,064 -> 157 / 691 / 3,978 ns, engine unchanged, decision hash identical. The p99.9 is book snapshots.
 - R22 Book snapshot levels. With listings fixed (R21) the parse p99.9 is book snapshots: about 80 levels each, every one a two-key object through the general path at about 700 instructions. Levels now take the same literal-key fast path as price changes (all 44,488 levels in the sample are `{"price":..,"size":..}`), checked against the tape by a new property test. Snapshot decode 31.1M -> 20.7M instructions over the sample's 468 snapshots. Timed as R20: parse p50 / p99 / p99.9 156 / 682 / 3,921 -> 155 / 677 / 2,859 ns, engine unchanged, decision hash identical.
 - R23 Replay digest. `book_replay` hashed every BBO change byte by byte with FNV-1a, one dependent multiply per byte: 19% of its instructions on the synthetic day. The digest now mixes a word at a time: instructions 204.6M -> 169.5M, full day S121025 on one thread (CPU 5, untuned, three interleaved runs) 34.9 -> 31.8 s. Every column but `bbo_hash` is identical on all eight days, 0 check failures; `bbo_hash` values from earlier builds are not comparable (new baselines in `~/data/results/replay-2026-10-13`).
+
+## Coverage (2026-11-24)
+
+Measured by `scripts/coverage.sh --write`: Debug, `--coverage -O0`, gcovr 7.0, the full suite green
+under instrumentation (438 cases plus the studio). Lines, not branches — branch counts from gcov are
+untrustworthy on the hottest templated loops (gcc bug 68080 reports negative taken counts in
+`src/book/`), which is why gcovr runs with `--gcov-ignore-parse-errors`.
+
+| module | lines | covered | percent | floor |
+|---|---|---|---|---|
+| repo | 8,820 | 8,226 | 93.3% | — |
+| backtest | 960 | 917 | 95.5% | 94.0 |
+| book | 930 | 907 | 97.5% | 96.0 |
+| core | 464 | 434 | 93.5% | 92.0 |
+| data | 507 | 430 | 84.8% | 83.3 |
+| engine | 312 | 303 | 97.1% | 95.6 |
+| exec | 1,058 | 1,040 | 98.3% | 96.8 |
+| feed | 162 | 146 | 90.1% | 88.6 |
+| net | 774 | 586 | 76.1% | 74.6 |
+| options | 199 | 190 | 95.5% | 94.0 |
+| pm | 1,617 | 1,503 | 92.9% | 91.4 |
+| report | 101 | 99 | 98.0% | 96.5 |
+| sources | 237 | 232 | 97.9% | 96.4 |
+| strategy | 1,316 | 1,279 | 97.2% | 95.7 |
+| surveil | 183 | 157 | 85.8% | 84.3 |
+
+The floors are the measurement minus one and a half points, which is roughly the spread between gcov
+versions and compilers; `scripts/coverage_floors.txt` holds them and `--check` runs in CI.
+
+Two modules are honestly low rather than overlooked. `net/` is websocket framing and socket
+lifecycles, where the interesting states are timeouts, half-closes and reconnects — the tests drive
+the framing and the happy path, and the states need a peer that misbehaves. `data/` is file parsing,
+and its uncovered lines are the corrupt-input branches: a truncated lz4 frame, a session file whose
+last line is half written, a store index naming a day that is not there. Raising either means writing
+those peers and fixtures, not adding assertions to code that is already exercised.

@@ -121,6 +121,27 @@ jobs:
       - name: every tool against the published table
         run: scripts/bench_gate.sh build/release --check
 
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # A floor per module rather than one repository number: an average lets src/net/ rot while
+    # src/book/ climbs. The job rebuilds the tree with --coverage (the preset build is not
+    # instrumented, so this is a second full build, about eight minutes with the suite).
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-coverage-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-coverage-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y gcovr
+      - name: every module at or above its floor
+        run: scripts/coverage.sh --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

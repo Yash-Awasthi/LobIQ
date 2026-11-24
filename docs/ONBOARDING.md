@@ -102,6 +102,7 @@ that notices a hot path moving by 1%.
 | a hot path moved more than ±1% (or a digest changed) | `scripts/bench_gate.sh build/release --check`; re-baseline only with a measured reason |
 | the ledger row no longer reproduces | `scripts/findings.sh --check` |
 | a count in README/STATUS is stale | `scripts/repo_facts.sh --build build/release --write` |
+| a module dropped below its coverage floor | `scripts/coverage.sh --check` (it prints each module against its floor) |
 | `studio` says the shell is missing (Windows) | put Git Bash on `PATH`; `server.py` says which path it tried |
 
 The longer table is in [RUNBOOK.md](RUNBOOK.md).

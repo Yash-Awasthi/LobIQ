@@ -58,7 +58,12 @@ ctest --test-dir build/release --output-on-failure   # the suite
 scripts/check_cli.sh build/release/apps              # every app refuses bad arguments
 scripts/findings.sh --check                          # the ledger still reproduces
 scripts/bench_gate.sh build/release --check          # no tool's instructions moved ±1%
+scripts/coverage.sh --check                          # no module lost coverage (needs gcovr)
 ```
+
+Coverage is a floor per module, not one repository number: `scripts/coverage_floors.txt` says what
+`src/` subdirectories have to reach, and `--allow-lower` is how a floor is argued down (`--write`
+refuses to lower one). The numbers were measured, not chosen — see the header of that file.
 
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
 (`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,
