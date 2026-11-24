@@ -875,3 +875,7 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `docs/results/maker-walkforward.md` (-117,207 joiner, -40,069 filtered, 9 of 10 symbols, 38 of 40
   symbol-days, +14,462 spread / -23,497 inventory on train, sweep -117,207 / -108,237 / -118,049 at
   0/5/500 us); the generation command `scripts/maker_walkforward.sh` exists | next: Phase 1 (m1.1)
+- 2026-11-24 m1.1.1 [x] `.gitattributes`: `* text=auto eol=lf`, declared binaries (`*.zst *.bin *.pcap
+  *.png *.gz *.pdf`), `*.tsv -text` for byte-exact data | proof: `git ls-files --eol | grep -v i/lf`
+  → exactly the 6 declared binaries (2 `.zst`, 4 `.png`), nothing else; `git check-attr text eol
+  binary` on a script, a TSV, a PNG and a `.zst` matches the declarations | next: m1.1.2
