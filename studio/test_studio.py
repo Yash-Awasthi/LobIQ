@@ -239,6 +239,54 @@ class Security(unittest.TestCase):
         self.assertEqual(call("/files/reports/../../../etc/passwd", raw=True)[0], 404)
         self.assertEqual(call("/files/nope/x", raw=True)[0], 404)
 
+    def test_a_chain_name_cannot_leave_the_options_directory(self):
+        for chain in ("../../etc/passwd.csv", "/etc/passwd.csv", "..\\..\\passwd.csv"):
+            self.assertEqual(call("/api/jobs", {"kind": "surface", "chain": chain, "rate": "0.04"})[0], 400, chain)
+
+    def test_a_symlink_out_of_the_options_directory_is_refused(self):
+        """The pattern cannot see a symlink: only resolving the path can."""
+        outside = os.path.join(TMP, "outside.csv")
+        with open(outside, "w") as f:
+            f.write("expiry_years,strike,type,bid,ask\n1,100,C,1,1\n")
+        chains = os.path.join(server.DATA, "options")
+        os.makedirs(chains, exist_ok=True)
+        link = os.path.join(chains, "escape.csv")
+        if os.path.lexists(link):
+            os.remove(link)
+        try:
+            os.symlink(outside, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("no symlinks on this platform")
+        try:
+            code, body = call("/api/jobs", {"kind": "surface", "chain": "escape.csv", "rate": "0.04"})
+            self.assertEqual(code, 400)
+            self.assertIn("outside", body["error"])
+        finally:
+            os.remove(link)
+
+    def test_an_alpha_model_cannot_leave_the_models_directory(self):
+        for name in ("alpha:..", "alpha:/etc/passwd", "alpha:..\\x.shape"):
+            self.assertEqual(call("/api/jobs", {"kind": "backtest", "day": "S010125", "symbols": "QRSIM", "strategy": name})[0], 400, name)
+
+    def test_names_come_from_the_catalog(self):
+        """A strategy or quoter the catalog does not list is refused before a process starts."""
+        code, body = call("/api/jobs", {"kind": "backtest", "day": "S010125", "symbols": "QRSIM", "strategy": "nonsense"})
+        self.assertEqual(code, 400)
+        self.assertIn("unknown strategy", body["error"])
+        self.assertEqual(call("/api/jobs", {"kind": "paper", "recording": "sample", "quoter": "nonsense"})[0], 400)
+        # And every name the catalog offers is accepted by the pattern that guards it.
+        for e in server.catalog()["strategies"]:
+            name = e["name"]
+            if name.endswith(":"):
+                continue  # a family: alpha:<file>, dp:<file>, ext:<file>
+            self.assertTrue(server.PATTERNS["strategy"].match(name), name)
+        for e in server.catalog()["quoters"]:
+            self.assertTrue(server.PATTERNS["quoter"].match(e["name"]), e["name"])
+
+    def test_every_kind_is_a_known_kind(self):
+        self.assertEqual(call("/api/jobs", {"kind": "shell"})[0], 400)
+        self.assertEqual(call("/api/jobs", {"kind": ""})[0], 400)
+
 
 class Server(unittest.TestCase):
     def test_ui_served(self):

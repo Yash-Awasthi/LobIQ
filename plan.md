@@ -962,3 +962,13 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `Security.test_a_page_that_is_not_the_studios_own_cannot_mutate` → 401 for empty and wrong tokens
   (including `/api/kill`), and with the check removed the suite fails 1; `Security.test_the_token_is_in_the_page_and_nowhere_else`
   → the token is in `/` and `/api/token` is 404; `ctest -R Studio` → 4/4 pass | next: m1.2.2
+- 2026-11-24 m1.2.2 [x] every tool argument is now either a name from `studio/catalog.json` or a strict
+  pattern, and the two file names the studio builds into paths (an `alpha:<file>` model, a chain in
+  `LOBIQ_DATA/options`) go through `inside(base, name)`, which refuses `..` components, absolute paths
+  and anything whose `realpath` lands outside the base (a symlink); bare strategy and quoter names are
+  compared against the catalog (`enum`), and the suffix pattern no longer accepts a leading dot |
+  proof: `python3 studio/test_studio.py` → 39 tests OK (5 skipped); new refusals: chain
+  `../../etc/passwd.csv`, `/etc/passwd.csv`, `..\..\passwd.csv` → 400; a symlink
+  `DATA/options/escape.csv → /tmp/outside.csv` → 400 `resolves outside options`; `alpha:..`,
+  `alpha:/etc/passwd` → 400; strategy `nonsense` → 400 `unknown strategy`; every catalog name still
+  matches its pattern and `ctest -R Studio` → 4/4 | next: m1.2.3

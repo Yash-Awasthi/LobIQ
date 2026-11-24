@@ -49,7 +49,7 @@ PATTERNS = {
     "days": re.compile(rf"^{DAY}(?:,{DAY})*$"),
     "symbols": re.compile(rf"^{SYM}(?:,{SYM})*$"),
     "symbol": re.compile(rf"^{SYM}$"),
-    "strategy": re.compile(r"^[a-z_][a-z0-9_]*(?::[A-Za-z0-9_.]+)?$"),
+    "strategy": re.compile(r"^[a-z_][a-z0-9_]*(?::[A-Za-z0-9_][A-Za-z0-9_.-]*)?$"),
     "param": re.compile(r"^[a-z_][a-z0-9_]*=[0-9eE.+\-]+$"),
     "sweep": re.compile(r"^[a-z_][a-z0-9_]*=[0-9eE.+\-]+(?:,[0-9eE.+\-]+)*$"),
     "pairs": re.compile(rf"^{SYM}:{SYM}(?::-1)?(?:,{SYM}:{SYM}(?::-1)?)*$"),
@@ -91,6 +91,37 @@ def field(spec, name, kind, required=True):
     return v
 
 
+def inside(base, name, what):
+    """A file name that must land inside `base`, or BadRequest. Three ways to leave a directory, and the
+    name pattern alone stops only the first: `..` components, an absolute path, and a symlink that a
+    file inside the directory points through. The realpath test covers all three."""
+    if not name or os.path.isabs(name) or ".." in name.replace("\\", "/").split("/"):
+        raise BadRequest(f"bad {what}: {name!r} leaves its directory")
+    b = os.path.realpath(base)
+    p = os.path.realpath(os.path.join(b, name))
+    if not p.startswith(b + os.sep):
+        raise BadRequest(f"bad {what}: {name!r} resolves outside {os.path.basename(base)}")
+    return p
+
+
+def names_in_catalog(kind):
+    """The names the catalog offers for a strategy or quoter, read from the file every start, so a name
+    the tools do not have is refused here instead of dying inside the tool with a usage error."""
+    with open(os.path.join(HERE, "catalog.json"), encoding="utf-8") as f:
+        return {e["name"] for e in json.load(f)[kind]}
+
+
+def enum(name, value, kind):
+    """A strategy or quoter name must be one the catalog lists. The prefixed families (`alpha:`, `dp:`,
+    `ext:`) carry a file name after the colon and are checked by `inside`, so only the bare name is
+    compared here."""
+    if ":" in value:
+        return value
+    if value not in names_in_catalog(kind):
+        raise BadRequest(f"unknown {name} {value!r}")
+    return value
+
+
 def strings(spec, name, kind):
     vs = spec.get(name) or []
     if not isinstance(vs, list) or len(vs) > 32:
@@ -106,9 +137,9 @@ def lobiq_args(spec):
     kind = spec.get("kind")
     opt = lambda *xs: [x for x in xs if x]
     if kind == "backtest":
-        strategy = field(spec, "strategy", "strategy")
+        strategy = enum("strategy", field(spec, "strategy", "strategy"), "strategies")
         if strategy.startswith("alpha:"):  # a model the alpha tool saved, by file name only
-            strategy = "alpha:" + os.path.join(MODELS, strategy[len("alpha:"):])
+            strategy = "alpha:" + inside(MODELS, strategy[len("alpha:"):], "model")
         args = ["backtest", field(spec, "day", "day"), field(spec, "symbols", "symbols"), strategy]
         args += strings(spec, "params", "param")
         for s in strings(spec, "sweeps", "sweep"):
@@ -138,7 +169,8 @@ def lobiq_args(spec):
         return args + (["--model", MODELS] if kind == "alpha" else [])
     if kind == "surface":
         c = field(spec, "chain", "chain")
-        return ["options", "surface", SAMPLE_CHAIN if c == "sample" else os.path.join(CHAINS, c), "--rate", field(spec, "rate", "number"), "--greeks"]
+        path = SAMPLE_CHAIN if c == "sample" else inside(CHAINS, c, "chain")
+        return ["options", "surface", path, "--rate", field(spec, "rate", "number"), "--greeks"]
     if kind == "options":
         return ["options", "price", field(spec, "right", "right"),
                 *(field(spec, k, "number") for k in ("spot", "strike", "years", "rate", "yield", "vol"))]
@@ -157,7 +189,7 @@ def lobiq_args(spec):
         args = ["live", field(spec, "minutes", "minutes")] if kind == "live" else ["paper", field(spec, "recording", "recording")]
         q = field(spec, "quoter", "quoter", False)
         if q:
-            args += ["--quoter", q]
+            args += ["--quoter", enum("quoter", q, "quoters")]
         if spec.get("arb") is True:
             args += ["--set", "arb=1"]
         for kv in strings(spec, "params", "param"):
