@@ -43,11 +43,21 @@ says so at configure time).
 
 ## Before you push
 
+One command, in the order that fails fastest, and a summary that says what each stage proved:
+
+```bash
+scripts/verify.sh            # build, suite, CLI, security gates, ledger, counts, instructions
+scripts/verify.sh --list     # the stages without running them
+scripts/verify.sh --demos    # also the demos, which rewrite out/ (slow)
+```
+
+Each stage is also runnable alone, and these are the four that catch most changes:
+
 ```bash
 ctest --test-dir build/release --output-on-failure   # the suite
 scripts/check_cli.sh build/release/apps              # every app refuses bad arguments
 scripts/findings.sh --check                          # the ledger still reproduces
-scripts/bench_gate.sh build/release --check           # no tool's instructions moved ±3%
+scripts/bench_gate.sh build/release --check          # no tool's instructions moved ±1%
 ```
 
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
