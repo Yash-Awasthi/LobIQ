@@ -8,6 +8,7 @@ and checks the backtest totals the demos pin.
 import json
 import math
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -104,8 +105,23 @@ threading.Thread(target=SRV.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{SRV.server_address[1]}"
 
 
+def _page_token():
+    """The token the server renders into its own page, exactly how the UI gets it."""
+    with urllib.request.urlopen(BASE + "/", timeout=30) as r:
+        m = re.search(rb'name="lobiq-token" content="([^"]+)"', r.read())
+    assert m, "index.html carried no capability token"
+    return m.group(1).decode()
+
+
+TOKEN = _page_token()
+
+
 def call(path, body=None, headers=None, raw=False):
     h = {"Content-Type": "application/json"} if body is not None else {}
+    # Every mutation in these tests carries the page's capability token, as the UI does; a test that
+    # wants the refusal passes its own X-Lobiq-Token (or none) through headers.
+    if body is not None:
+        h["X-Lobiq-Token"] = TOKEN
     h.update(headers or {})
     req = urllib.request.Request(BASE + path, data=None if body is None else json.dumps(body).encode(), headers=h)
     try:
@@ -186,6 +202,24 @@ class Metrics(unittest.TestCase):
 class Security(unittest.TestCase):
     def test_foreign_host_refused(self):
         self.assertEqual(call("/api/state", headers={"Host": "evil.example"})[0], 403)
+
+    def test_a_page_that_is_not_the_studios_own_cannot_mutate(self):
+        """The hostile tab: same origin-ish, loopback Host, JSON body, and no token. This is the case the
+        Host check and the Origin check both let through when the page is served from 127.0.0.1."""
+        code, body = call("/api/jobs", {"kind": "demo"}, headers={"X-Lobiq-Token": ""})
+        self.assertEqual(code, 401)
+        self.assertIn("capability token", body["error"])
+        code, _ = call("/api/jobs", {"kind": "demo"}, headers={"X-Lobiq-Token": "not-the-token"})
+        self.assertEqual(code, 401)
+        # And the kill switch, which is the one call that can stop a live run.
+        self.assertEqual(call("/api/kill", {"run": "nope"}, headers={"X-Lobiq-Token": ""})[0], 401)
+
+    def test_the_token_is_in_the_page_and_nowhere_else(self):
+        code, page = call("/", raw=True)
+        self.assertEqual(code, 200)
+        self.assertIn(TOKEN.encode(), page)
+        # A GET endpoint would hand it to any page that can reach the port.
+        self.assertEqual(call("/api/token", raw=True)[0], 404)
 
     def test_cross_origin_post_refused(self):
         code, _ = call("/api/jobs", {"kind": "replay", "day": "S010125"}, headers={"Origin": "http://evil.example"})

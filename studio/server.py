@@ -2,13 +2,18 @@
 
 It runs scripts/lobiq as jobs (argument lists, never a shell), streams their output, and reads the
 stores, live runs and reports on disk. Only loopback Host names are answered, and state-changing
-requests must be same-origin JSON, so other web pages cannot drive it.
+requests must be same-origin JSON, so other web pages cannot drive it. A same-origin-ish page that
+can still address 127.0.0.1 (a hostile tab, a proxied preview) is stopped by a capability token: one
+random value per process, delivered only in the page the server itself renders, required on every
+mutation.
 """
 
 import argparse
+import hmac
 import json
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -29,6 +34,13 @@ REPORTS = os.environ.get("LOBIQ_REPORTS") or os.path.join(DATA, "reports")
 OUT = os.path.join(ROOT, "out")
 TREES = {"reports": REPORTS, "out": OUT, "live": os.path.join(DATA, "live")}
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
+
+# One capability token per process. It is not a secret from the person at the keyboard — the page the
+# server renders carries it — it is a secret from every other page in the browser, which cannot read a
+# response it did not get cross-origin permission for. Minted with `secrets`, so it is not guessable
+# and not stable across restarts: a stale tab gets 401 and has to reload.
+TOKEN = secrets.token_urlsafe(32)
+TOKEN_META = '<meta name="lobiq-token" content="{}">'
 
 DAY = r"(?:S\d{6}|\d{4}-\d{2}-\d{2})"
 SYM = r"[A-Z0-9.]{1,8}"
@@ -444,6 +456,14 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code, obj):
         self._send(code, json.loads(json.dumps(obj, default=str), parse_constant=lambda c: None))
 
+    def _page(self):
+        """The UI, with this process's capability token in its head. Serving the file verbatim would
+        put the token nowhere and the UI could not mutate anything; a GET endpoint for it would hand
+        the token to any page that can reach the port, which is the hole the token exists to close."""
+        with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
+            page = f.read().replace("<head>", "<head>\n" + TOKEN_META.format(TOKEN), 1)
+        self._send(200, page, "text/html; charset=utf-8")
+
     def _file(self, path):
         if not path or not os.path.isfile(path):
             return self._send(404, {"error": "not found"})
@@ -458,7 +478,7 @@ class Handler(BaseHTTPRequestHandler):
         p = u.path
         try:
             if p in ("/", "/index.html"):
-                return self._file(os.path.join(STATIC, "index.html"))
+                return self._page()
             if p.startswith("/static/") and "/" not in p[8:]:
                 return self._file(os.path.join(STATIC, p[8:]))
             if p == "/api/state":
@@ -548,6 +568,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(403, {"error": "cross-origin request refused"})
         if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
             return self._send(415, {"error": "send application/json"})
+        # The capability token, last of the refusals so a page that got the others right is told what is
+        # actually missing. compare_digest keeps the check from leaking the token through timing.
+        if not hmac.compare_digest(self.headers.get("X-Lobiq-Token") or "", TOKEN):
+            return self._send(401, {"error": "missing or stale capability token: reload the studio page"})
         try:
             body = json.loads(raw or b"{}")
             if not isinstance(body, dict):

@@ -953,3 +953,12 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m1.1.5 [decision] the job builds the release preset only and runs no sanitizers: ASan,
   UBSan and TSan on MSVC are a different project, and the plan asks for evidence that a Windows
   checkout works, not a second sanitizer matrix.
+- 2026-11-24 m1.2.1 [x] a capability token on every mutation: `TOKEN = secrets.token_urlsafe(32)` per
+  process, delivered only in the page the server renders (`<meta name="lobiq-token">`, injected by
+  `Handler._page`), required as `X-Lobiq-Token` on every POST and compared with
+  `hmac.compare_digest`, else 401 `missing or stale capability token: reload the studio page`;
+  `studio/static/app.js` reads the meta and sends it; `docs/STUDIO.md` "Safety" says what it closes |
+  proof: `python3 studio/test_studio.py` → 34 tests OK (5 skipped, they need built tools);
+  `Security.test_a_page_that_is_not_the_studios_own_cannot_mutate` → 401 for empty and wrong tokens
+  (including `/api/kill`), and with the check removed the suite fails 1; `Security.test_the_token_is_in_the_page_and_nowhere_else`
+  → the token is in `/` and `/api/token` is 404; `ctest -R Studio` → 4/4 pass | next: m1.2.2

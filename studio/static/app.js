@@ -32,7 +32,10 @@ async function api(path, body) {
       throw new Error('Read-only snapshot: precomputed for QRSIM with 5 buckets; run lobiq studio locally for other settings');
     throw new Error('Read-only snapshot: run lobiq studio locally for this');
   }
-  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {});
+  // The capability token the server put in this page's head. It is what distinguishes the studio's own
+  // UI from any other page that can reach 127.0.0.1; a snapshot has none, and refuses writes anyway.
+  const TOKEN = document.querySelector('meta[name=lobiq-token]')?.content || '';
+  const r = await fetch(path, body ? {method: 'POST', headers: {'Content-Type': 'application/json', 'X-Lobiq-Token': TOKEN}, body: JSON.stringify(body)} : {});
   const j = await r.json().catch(() => ({error: r.statusText}));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
