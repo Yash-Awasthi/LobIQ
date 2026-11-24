@@ -23,6 +23,15 @@
       }
     },
     {
+      "name": "warnings",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "LOBIQ_WERROR": "OFF",
+        "CMAKE_CXX_FLAGS": "-Wconversion -Wsign-conversion -Wshadow"
+      }
+    },
+    {
       "name": "native",
       "inherits": "base",
       "cacheVariables": {

@@ -60,6 +60,7 @@ scripts/findings.sh --check                          # the ledger still reproduc
 scripts/bench_gate.sh build/release --check          # no tool's instructions moved ±1%
 scripts/coverage.sh --check                          # no module lost coverage (needs gcovr)
 scripts/mutate.sh build/release --check              # every mutant is still killed (weekly in CI)
+scripts/warnings.sh --check                         # no file gained warnings (needs the warnings preset)
 ```
 
 Coverage is a floor per module, not one repository number: `scripts/coverage_floors.txt` says what
@@ -71,6 +72,12 @@ suite would notice if the line were wrong. The mutants live in `scripts/mutants.
 with the source text they replace, the tests that should kill them and what would break if they did
 not. A mutant marked `equivalent` is expected to survive because it does not change behaviour; if one
 of those starts being killed, the argument no longer applies and the row has to be rewritten.
+
+The `warnings` preset counts what `-Wconversion -Wsign-conversion -Wshadow` find (1,807 across 43
+files at the last measurement, mostly sign conversions in the tick book and the feature builder) and
+`scripts/warnings_baseline.tsv` says what each file is allowed. A file may not gain warnings and a new
+file starts at zero; `scripts/warnings.sh --check` enforces that in CI, so the pile cannot grow while
+nobody is looking at it.
 
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
 (`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,

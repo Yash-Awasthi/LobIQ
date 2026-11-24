@@ -190,6 +190,24 @@ jobs:
           sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
       - run: scripts/reproduce.sh --check
 
+  warnings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # A full build of the `warnings` preset and a count per file: a file may not gain warnings, and a
+    # new file starts at zero. See scripts/warnings.sh for why a budget rather than a fix.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-warnings-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-warnings-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: scripts/warnings.sh --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   gates:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

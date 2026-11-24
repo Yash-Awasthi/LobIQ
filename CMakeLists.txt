@@ -8,7 +8,14 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # 1.13 can assert on.
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-add_compile_options(-Wall -Wextra -Werror)
+# -Werror is a default rather than a constant so the warnings preset can turn it off and count instead of
+# fixing: a pile of 1,807 sign-conversion warnings is a project, and a project needs a ratchet before it
+# needs a hero. scripts/warnings.sh keeps the count from growing.
+option(LOBIQ_WERROR "Treat warnings as errors" ON)
+add_compile_options(-Wall -Wextra)
+if(LOBIQ_WERROR)
+  add_compile_options(-Werror)
+endif()
 
 option(LOBIQ_FUZZ "Build libFuzzer targets (clang only)" OFF)
 
