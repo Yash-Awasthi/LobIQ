@@ -126,13 +126,30 @@ jobs:
           sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
       - run: cmake --preset fuzz
       - run: cmake --build build/fuzz --target itch_fuzz tape_fuzz oms_fuzz ws_fuzz book_load_fuzz
-      - run: |
-          mkdir -p "$RUNNER_TEMP/corpus" "$RUNNER_TEMP/json" "$RUNNER_TEMP/oms" "$RUNNER_TEMP/ws" "$RUNNER_TEMP/book"
-          build/fuzz/fuzz/itch_fuzz -max_total_time=60 "$RUNNER_TEMP/corpus"
-          build/fuzz/fuzz/tape_fuzz -max_total_time=60 "$RUNNER_TEMP/json"
-          build/fuzz/fuzz/oms_fuzz -max_total_time=60 "$RUNNER_TEMP/oms"
-          build/fuzz/fuzz/ws_fuzz -max_total_time=60 "$RUNNER_TEMP/ws"
-          build/fuzz/fuzz/book_load_fuzz -max_total_time=60 "$RUNNER_TEMP/book"
+      - name: fuzz, keeping any crashing input
+        run: |
+          # Without -artifact_prefix a crash dies with the runner and the only surviving bugs are the
+          # ones found outside CI. Each fuzzer writes its reproducer into $RUNNER_TEMP/artifacts, and
+          # the step after this one uploads it when this step fails.
+          mkdir -p "$RUNNER_TEMP/artifacts"
+          # The committed corpus first: fuzz/corpus/<fuzzer>/ holds every input that once crashed, so a
+          # fixed bug stays fixed and a regression is found in seconds rather than in a week.
+          for f in itch tape oms ws book_load; do
+            mkdir -p "$RUNNER_TEMP/$f"
+            cp -r "fuzz/corpus/$f/." "$RUNNER_TEMP/$f/" 2>/dev/null || true
+          done
+          build/fuzz/fuzz/itch_fuzz      -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/itch-"      "$RUNNER_TEMP/itch"
+          build/fuzz/fuzz/tape_fuzz      -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/tape-"      "$RUNNER_TEMP/tape"
+          build/fuzz/fuzz/oms_fuzz       -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/oms-"       "$RUNNER_TEMP/oms"
+          build/fuzz/fuzz/ws_fuzz        -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/ws-"        "$RUNNER_TEMP/ws"
+          build/fuzz/fuzz/book_load_fuzz -max_total_time=60 -artifact_prefix="$RUNNER_TEMP/artifacts/book_load-" "$RUNNER_TEMP/book_load"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-inputs
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: ignore
+          retention-days: 90
 
   # The owner develops on Windows; before this job the only evidence that a Windows checkout works
   # was that someone said so. Release preset only: no sanitizers (they are POSIX tools here), and the

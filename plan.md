@@ -1024,3 +1024,10 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   preset | proof: `ctest -R "Repo\."` → 2/2 (0.44 s); adding that very test moved the count 437 → 438
   and the check failed with a three-line diff before `--write` fixed it; deleting STATUS's
   `facts:begin` marker → `STATUS.md has no facts block`, exit 1; whole suite 438 tests, 100% | next: M1.4
+- 2026-11-24 m1.4.1 [x] a crash in CI leaves something behind: each fuzzer runs with
+  `-artifact_prefix="$RUNNER_TEMP/artifacts/<fuzzer>-"` and a `failure()`-only `upload-artifact` step
+  keeps them for 90 days; the step also seeds its work directories from `fuzz/corpus/<fuzzer>/` |
+  proof: forced crash (`__builtin_trap()` on a five-byte input, temporary) → libFuzzer wrote
+  `/tmp/art/crash-b5e4517c787baf3e13bd634f7a7aaaac8ed5a6f3` and the tree was restored after;
+  js-yaml reads the fuzz job as 7 steps with the upload last; all 5 `run:` blocks pass `bash -n` |
+  next: m1.4.2
