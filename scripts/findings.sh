@@ -13,7 +13,7 @@
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
-ledger="$root/docs/results/findings.tsv"
+ledger=${LOBIQ_LEDGER:-$root/docs/results/findings.tsv}  # override: a CRLF copy must render the same table
 md="$root/docs/results/findings.md"
 bin=${LOBIQ_BIN:-}
 if [ -z "$bin" ]; then
@@ -30,6 +30,7 @@ render() {
     echo "| claim | data | result | where | commit |"
     echo "|---|---|---|---|---|"
     awk -F'\t' 'NR > 1 {
+        sub(/\r$/, "")  # a ledger edited on Windows would otherwise carry CR into the last column
         gsub(/\|/, "\\|", $2)
         printf "| %s | %s | `%s` | %s | `%s` |\n", $2, $3, $4, $5, $6
     }' "$ledger"
@@ -72,6 +73,7 @@ case "$mode" in
     while IFS=$'\t' read -r id claim data want where commit proof; do
         [ "$id" = id ] && continue
         [ -n "$id" ] || continue
+        proof=${proof%$'\r'}  # CRLF ledger: the last field is the one that carries the CR
         if [ -z "$proof" ] || [ "$proof" = "-" ]; then
             printf 'skip  %-16s no command (measured on a real day)\n' "$id"
             skip=$((skip + 1))

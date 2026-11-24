@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "core/text.hpp"
 #include "options/black_scholes.hpp"
 #include "options/lattice.hpp"
 #include "options/monte_carlo.hpp"
@@ -78,6 +79,7 @@ int surface(int argc, char** argv) {
     std::map<double, std::vector<Quote>> by_t;
     std::size_t bad = 0;
     while (std::getline(f, line)) {
+        strip_cr(line);  // a chain exported on Windows ends its lines with CR LF
         std::stringstream ss(line);
         std::string c[5];
         for (auto& x : c) std::getline(ss, x, ',');

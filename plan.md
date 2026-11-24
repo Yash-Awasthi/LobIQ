@@ -904,3 +904,17 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   with mixed endings** (its own `apps/CMakeLists.txt` and `tests/CMakeLists.txt`, after edits appended
   LF lines to CRLF files), while the index was all LF. `git rm --cached -r . && git reset --hard`
   rewrote it: `git ls-files --eol` now reports 333 `w/lf` and 6 declared binaries, 0 CR bytes.
+- 2026-11-24 m1.1.3 [x] every reader that keeps the last field of a line drops a trailing CR:
+  `src/core/text.hpp` (`strip_cr`, `without_cr`), used by `pm::Session::load` (a recording made on
+  Windows could not be replayed at all — the strict parser rejected line 1), `markets.tsv` in
+  `pm_mm`/`pm_stats`, the option chain in `options surface`, and `read_pnl` in `itch_regime`; the
+  shell side strips in `findings.sh` (`--print` row and `--check` command) and `bench_gate.sh`
+  (`gate_rows.tsv` command, `gate.tsv` baseline fields) | proof: `tests/text_test.cpp` 4/4, and with
+  `strip_cr` removed from `session.hpp` the two CRLF fixtures fail with the real message
+  `session-crlf.tsv:1: malformed line`; CRLF copy of `docs/results/findings.tsv` → `--print`
+  byte-identical, `--check` 7 ok 0 failed, and without the strip 3 ok 4 failed; `awk '{sub(/\r$/,"")}'`
+  on a CRLF gate.tsv row prints `abc`, without it `abc^M`; suite `ctest -j8` → 436 tests, 100% | next: m1.1.4
+- 2026-11-24 m1.1.3 [decision] one helper in `core/text.hpp` rather than a strip inside each parser:
+  the readers are in `src/pm`, `apps/` and `src/data`, and five copies of the same two lines would be
+  five places for the rule to drift. `read_symbols` needs nothing — it extracts with `>>`, and `\r`
+  is whitespace to the default locale.

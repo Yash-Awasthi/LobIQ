@@ -139,6 +139,7 @@ run_all() {  # writes name<TAB>instr<TAB>events<TAB>hash to $1 and the table to 
     printf '| workload | instructions | events | instr/event | ns/event† | digest |\n|---|---|---|---|---|---|\n' >"$table"
     while IFS=$'\t' read -r name cmd; do
         [ -n "$name" ] || continue
+        cmd=${cmd%$'\r'}  # CRLF rows file: the command is the last field of the line
         # shellcheck disable=SC2086
         prep "$name"; measure "$name" $cmd
         prep "$name"; wall "$name" $cmd
@@ -206,13 +207,13 @@ fi
 fail=0
 printf '| workload | baseline | now | change | digest |\n|---|---|---|---|---|\n' >"$tmp/diff.md"
 while IFS=$'\t' read -r name instr events hash; do
-    old=$(awk -F'\t' -v n="$name" '$1 == n { print $2 }' "$base")
+    old=$(awk -F'\t' -v n="$name" '{ sub(/\r$/, "") } $1 == n { print $2 }' "$base")
     if [ -z "$old" ]; then
         echo "bench_gate: no baseline row for $name" >&2
         fail=1
         continue
     fi
-    old_hash=$(awk -F'\t' -v n="$name" '$1 == n { print $4 }' "$base")
+    old_hash=$(awk -F'\t' -v n="$name" '{ sub(/\r$/, "") } $1 == n { print $4 }' "$base")
     pct=$(awk -v b="$old" -v h="$instr" 'BEGIN { printf "%+.2f", (h - b) * 100 / b }')
     moved=$(awk -v p="$pct" 'BEGIN { printf "%.2f", (p < 0) ? -p : p }')  # the rule is ±3 %, not "up 3 %"
     digest=ok
