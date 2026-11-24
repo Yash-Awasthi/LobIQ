@@ -59,11 +59,18 @@ scripts/check_cli.sh build/release/apps              # every app refuses bad arg
 scripts/findings.sh --check                          # the ledger still reproduces
 scripts/bench_gate.sh build/release --check          # no tool's instructions moved ±1%
 scripts/coverage.sh --check                          # no module lost coverage (needs gcovr)
+scripts/mutate.sh build/release --check              # every mutant is still killed (weekly in CI)
 ```
 
 Coverage is a floor per module, not one repository number: `scripts/coverage_floors.txt` says what
 `src/` subdirectories have to reach, and `--allow-lower` is how a floor is argued down (`--write`
 refuses to lower one). The numbers were measured, not chosen — see the header of that file.
+
+Mutation testing is the other half: coverage says a line ran, `scripts/mutate.sh` says whether the
+suite would notice if the line were wrong. The mutants live in `scripts/mutants.tsv` — one per line,
+with the source text they replace, the tests that should kill them and what would break if they did
+not. A mutant marked `equivalent` is expected to survive because it does not change behaviour; if one
+of those starts being killed, the argument no longer applies and the row has to be rewritten.
 
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
 (`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,
