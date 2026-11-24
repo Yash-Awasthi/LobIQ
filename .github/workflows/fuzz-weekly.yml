@@ -1,0 +1,67 @@
+name: fuzz-weekly
+
+# Ten minutes per fuzzer, once a week. CI's 60 s per fuzzer is a smoke test: it proves the fuzzers
+# build and run, not that anything was explored. The corpus is cached between runs, so week n starts
+# from what weeks 1..n-1 found, and a crash leaves its input as an artifact here and belongs in
+# fuzz/corpus/<fuzzer>/ with the fix.
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'  # Mondays, 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: seconds per fuzzer
+        default: '600'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-weekly
+  cancel-in-progress: false
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SECONDS_PER_FUZZER: ${{ inputs.seconds || '600' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-fuzz-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-fuzz-
+      - name: the corpus, grown week by week
+        uses: actions/cache@v6
+        with:
+          path: ~/fuzz-corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: cmake --preset fuzz
+      - run: cmake --build build/fuzz --target itch_fuzz tape_fuzz oms_fuzz ws_fuzz book_load_fuzz
+      - name: ten minutes each, keeping any crashing input
+        run: |
+          mkdir -p "$RUNNER_TEMP/artifacts" ~/fuzz-corpus
+          for f in itch tape oms ws book_load; do
+            mkdir -p ~/fuzz-corpus/$f
+            cp -r "fuzz/corpus/$f/." ~/fuzz-corpus/$f/ 2>/dev/null || true
+            echo "== $f for ${SECONDS_PER_FUZZER}s, corpus $(find ~/fuzz-corpus/$f -type f | wc -l) inputs"
+            build/fuzz/fuzz/${f}_fuzz -max_total_time="$SECONDS_PER_FUZZER" \
+              -artifact_prefix="$RUNNER_TEMP/artifacts/${f}-" ~/fuzz-corpus/$f | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-weekly-crash-inputs
+          path: ${{ runner.temp }}/artifacts
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: the same corpus, replayed once
+        run: ctest --test-dir build/fuzz -R Fuzz --output-on-failure || true

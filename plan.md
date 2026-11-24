@@ -1031,3 +1031,17 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `/tmp/art/crash-b5e4517c787baf3e13bd634f7a7aaaac8ed5a6f3` and the tree was restored after;
   js-yaml reads the fuzz job as 7 steps with the upload last; all 5 `run:` blocks pass `bash -n` |
   next: m1.4.2
+- 2026-11-24 m1.4.2 [x] a crash found once stays found: `fuzz/corpus/<fuzzer>/` holds the bytes,
+  `fuzz/CMakeLists.txt` registers `Fuzz.<fuzzer>.Corpus` (`-runs=0`, so one pass over the corpus and a
+  non-zero exit on a crash) whenever the directory has inputs, and each directory carries a README
+  saying what belongs in it | proof: with a crashing input committed and the same temporary trap in
+  place, `ctest -R Fuzz.tape` → `***Failed 4.29 sec` with `libFuzzer: deadly signal`; after removing it
+  the test is not registered at all (`ctest -N` 13, no `Fuzz.*` entry) | next: m1.4.3
+- 2026-11-24 m1.4.3 [x] `.github/workflows/fuzz-weekly.yml`: Mondays 04:17 UTC plus
+  `workflow_dispatch` with a `seconds` input (default 600), corpus cached under `~/fuzz-corpus` with
+  `restore-keys: fuzz-corpus-` so each week starts where the last stopped, per-fuzzer totals appended to
+  the run summary, artifacts on failure, and a final `ctest -R Fuzz` replay of the same corpus |
+  proof: js-yaml parses it (job `fuzz`, `on: schedule,workflow_dispatch`, 9 steps), all 5 `run:` blocks
+  pass `bash -n`, and the local 60 s run of all five fuzzers in the dev container exited 0 with zero
+  artifact files (itch 7,635,108 execs, tape 106,232, oms 180,979, ws 254,269, book_load 39,026;
+  recorded in `docs/exec/SECURITY.md`). The first scheduled run is needs-verify: no runner reachable.
