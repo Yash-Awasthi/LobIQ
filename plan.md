@@ -193,9 +193,18 @@ a clear error rather than an empty report.
       deviation: the numbers on the page come from `day.tsv`, written by the step that measured them —
       not recomputed by the renderer, which had produced a 2.93 M/s "rate" out of a 128 ms process
       wall time against daily.sh's own 0.4 M/s. The renderer formats; the measurer measures.
-- [ ] Optional `daily.yml`: `workflow_dispatch` first, then a nightly `schedule:` caching `~/data`
+- [x] Optional `daily.yml`: `workflow_dispatch` first, then a nightly `schedule:` caching `~/data`
       and uploading the page as an artifact; reuse `image.yml`'s Pages mechanics rather than
       inventing a second publishing path. `[E]`
+      verified-here: `.github/workflows/daily.yml` parses (js-yaml: one job, 11 steps) and all seven
+      `run:` blocks pass `bash -n`; the workflow's own assertion (`cat day.tsv`, then
+      `grep "What one day of one venue cannot show" index.html`) passes against a page this session
+      built; `schedule:` is written and commented out, per this subtask's "manual first". The cache
+      carries `~/data` between runs so a `no_fetch` dispatch replays a day already paid for.
+      needs-verify: one real dispatch on a runner (download 17.9 GB with aria2c, then the bundle).
+      Not attempted here: the download alone is ~22 h at the single-connection throttle and needs
+      GitHub's bandwidth, not this laptop's. Publishing stays image.yml's Pages job: this workflow
+      uploads an artifact, deliberately, so there is still one publishing path.
 - [ ] `lobiq findings`: a ledger of claims, each with command, data range, result file and commit;
       `--check` re-runs the synthetic-day claims in CI. `[W]`
 
@@ -822,3 +831,9 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
 - 2026-11-24 m0.3.2 [decision] a synthetic store marks its own page. `lobiq synthetic` now drops
   `.synthetic` in the store and daily.sh also recognises the one-symbol QRSIM case, because the page is
   the artifact and a `gen_day` number shown as a market number would be a lie.
+- 2026-11-24 m0.3.3 [x] `.github/workflows/daily.yml`: `workflow_dispatch` (with `day` and `no_fetch`
+  inputs), `~/data` cached between runs, the release build of the eight tools the bundle needs, one
+  `lobiq today`, then an assertion step and an artifact; `schedule:` written but commented | proof:
+  js-yaml parses it (1 job, 11 steps), all seven `run:` blocks pass `bash -n`, and the workflow's own
+  assertion (`cat day.tsv`, grep for the page's closing section) passes on a page built here | next:
+  m0.3.4
