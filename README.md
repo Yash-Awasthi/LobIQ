@@ -105,7 +105,7 @@ export VCPKG_ROOT=~/vcpkg
 
 git clone https://github.com/Yash-Awasthi/LobIQ.git ~/lobiq && cd ~/lobiq
 cmake --preset native && cmake --build build/native      # 'release' instead of 'native' for a portable build
-ctest --test-dir build/native                            # 432 tests, a few minutes
+ctest --test-dir build/native                            # the full suite, a few minutes
 export PATH="$PWD/scripts:$PATH"                         # puts lobiq on the PATH (add it to ~/.bashrc)
 
 lobiq doctor                                             # tools, data directory, machine tuning
@@ -118,11 +118,25 @@ lobiq today                                              # the newest day Nasdaq
 Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
+### By the numbers
+
+<!-- facts:begin (scripts/repo_facts.sh --write) -->
+| what | count | how |
+|---|---|---|
+| test cases | **437** | `ctest -N` on the configured tree |
+| tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
+| fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
+| CMake presets | **10** | names in `CMakePresets.json` |
+| source lines | **38513** | `git ls-files` over first-party sources |
+| dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
+
+`scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
+tree and run `scripts/repo_facts.sh --build build/release --write`.
+<!-- facts:end -->
+
 The first configure builds the vcpkg dependencies (zstd, LZ4, zlib-ng, GoogleTest, Google Benchmark,
 RapidCheck), which takes a few minutes once. VS Code users can open the repository in its dev container
 (`.devcontainer/`, the same toolchain as the image), or in GitHub Codespaces from the badge above.
-Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
-[CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Variable | Default | What it sets |
 |---|---|---|
@@ -277,7 +291,8 @@ the sections below.
 - **Determinism:** a live session replays from its recording to bit-identical decisions,
   checked by hash, under GCC and Clang; so do fault-injected runs and kill-switch runs.
 - **Correctness:** zero heap allocations on the hot path in steady state; property tests against
-  reference implementations; 417 unit-test cases, also run under ASan, UBSan and TSan; five fuzzers; fault
+  reference implementations; every test case, also run under ASan, UBSan and TSan, and every fuzzer
+  (counted in [the numbers](#by-the-numbers), not typed here); fault
   campaigns at 20-30% dropped, duplicated and delayed reports with zero illegal order states.
 - **FPGA feed parser (simulated):** ITCH 5.0 in SystemVerilog, 8 bytes per clock, one message
   per clock, output one clock after a message's last byte; field-identical to the C++ decoder in

@@ -997,3 +997,19 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   commands, so killing bash alone would usually work — but `lobiq demo` and `lobiq today` run shell
   scripts that spawn tools, and there killing the shell leaves the tools holding the pipe. The tests
   use `demo` for exactly that reason: a mutation that kills only bash fails them for 82 s.
+- 2026-11-24 m1.3.1 [x] `scripts/repo_facts.sh` counts what the repository advertises and nothing is
+  typed: test cases from `ctest -N`, tools and fuzzers from `add_executable`, presets from
+  `CMakePresets.json`, source lines from `git ls-files` over first-party files, dependencies and the
+  vcpkg baseline from `vcpkg.json`, demo totals from `out/backtest/*/summary.csv` (JSON only);
+  `--write` rewrites a marked block in `README.md` and `STATUS.md`, `--check` diffs it and exits 1 |
+  proof: `--check` → `ok README.md`, `ok STATUS.md`, `facts: every advertised number matches the tree`
+  (both for `build/release` and for `/build/srcrelease`, an out-of-tree build); change one number to
+  999 → `the block in README.md is stale`, a three-line diff naming 437, exit 1; `--write` restores
+  it; `ctest -N` 437 = the block's number; `--json` prints the same facts as one object | next: m1.3.2
+- 2026-11-24 m1.3.1 [defect] the first block carried the build tree's path and the commit hash, so
+  `--check` failed on every new commit and on any machine whose build lives elsewhere. Both are gone
+  from the block: the tree a fact was counted on is not a fact about the repository.
+- 2026-11-24 m1.3.1 [measurement] the two typed counts in README were already wrong: the quickstart
+  said 432 tests where `ctest -N` says 437, and a feature bullet said "417 unit-test cases, five
+  fuzzers". Both now point at the generated block. STATUS's dated verification lines keep their own
+  numbers: they record what a given run measured on a given day.

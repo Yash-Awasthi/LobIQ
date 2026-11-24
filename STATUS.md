@@ -18,6 +18,22 @@ On GitHub, CI builds and tests every pull request; on master it also publishes t
 (`ghcr.io/yash-awasthi/lobiq`) and the demo reports (https://yash-awasthi.github.io/LobIQ/); a `v*`
 tag publishes a release with Linux binaries.
 
+## By the numbers
+
+<!-- facts:begin (scripts/repo_facts.sh --write) -->
+| what | count | how |
+|---|---|---|
+| test cases | **437** | `ctest -N` on the configured tree |
+| tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
+| fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
+| CMake presets | **10** | names in `CMakePresets.json` |
+| source lines | **38513** | `git ls-files` over first-party sources |
+| dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
+
+`scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
+tree and run `scripts/repo_facts.sh --build build/release --write`.
+<!-- facts:end -->
+
 The `windows` job is the owner's own OS: `windows-latest`, the release preset, MSVC through
 `ilammy/msvc-dev-cmd`, the vcpkg baseline from `vcpkg.json`, then `ctest`, `scripts/check_cli.sh` and
 `scripts/findings.sh --check`. **needs-verify:** the first green run — the job was written and its YAML
