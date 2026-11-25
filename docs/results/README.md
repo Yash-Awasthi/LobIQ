@@ -1,0 +1,31 @@
+# Results
+
+One line of claim and a confidence label for every result file here. One vocabulary, four labels:
+`measured`, `measured-with-caveat`, `record-only`, `needs-verify`.
+
+- `measured`: the document reports numbers a command in it produces, on data that exists, and no
+  material caveat is stated.
+- `measured-with-caveat`: numbers exist, but the document itself states a limitation that changes how
+  far they generalise.
+- `record-only`: a historical record whose inputs or code were removed, so it cannot be rebuilt today.
+- `needs-verify`: a claim the document asserts but does not show evidence for.
+
+A file that honestly earns none of these is not given one. `ls docs/results/*.md` is the authority for
+which rows belong here.
+
+| file | one-line claim | confidence |
+|---|---|---|
+| book-models.md | Multi-level OFI, a Markov chain of the top of book and LOB-Bench realism, fitted on five Nasdaq days' mornings and scored on their afternoons. | measured |
+| cache-sim.md | Cachegrind cache and branch counters for the three hottest loops: reproducible per build, but simulated counters, not silicon. | measured-with-caveat |
+| execution-quality.md | SEC Rule 605-style execution quality for the whole Nasdaq tape of one real day, not for our own orders. | measured-with-caveat |
+| findings.md | The ledger: every number the repository asserts, with the command and commit that backs it. | measured-with-caveat |
+| gate.md | Every tool on one bounded workload, with cachegrind instructions gated in CI and wall-clock ns/event published ungated. | measured-with-caveat |
+| lead-lag.md | How often one symbol's mid moves are followed within 1 s by another's, against a 2 s placebo. | measured-with-caveat |
+| leader-walkforward.md | The maker's leader filter, chosen on train days and scored on test days, with paired bootstrap intervals. | measured-with-caveat |
+| maker-walkforward-2019.md | The imbalance maker threshold picked on 2025 train days and scored on the 2019-10-18 test day, under three fee and rebate caps. | measured-with-caveat |
+| maker-walkforward.md | The imbalance maker threshold picked on train days and scored on four later test days, with rebate caps, paired intervals and a latency ladder. | measured-with-caveat |
+| max-performance.md | Peak throughput with turbo on: order book, prediction-market replay and a full Nasdaq day. | measured-with-caveat |
+| microstructure-2019.md | OFI, micro-price, queue position, order lifetimes, trade costs, VPIN and Hawkes, fitted on 2025 train days and scored on the 2019-10-18 test day. | measured-with-caveat |
+| microstructure.md | OFI, micro-price, queue position, order lifetimes, trade costs, VPIN and Hawkes, fitted on two train days and scored on four test days. | measured-with-caveat |
+| ms2-book-study.md | Book variants compared against std::map on identical BBO streams, from a study whose other variants were removed on 2026-10-09. | record-only |
+| surveillance.md | Spoofing, layering and quote-stuffing candidates per stored day, for review rather than as findings. | measured-with-caveat |

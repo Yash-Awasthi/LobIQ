@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every result document says where its numbers came from, in nine fields, and something checks that it does.
 #
-#   scripts/result_header.sh --check          verify every docs/results/*.md carries a complete header
+#   scripts/result_header.sh --check          verify every result document in docs/results carries a header
 #   scripts/result_header.sh --stamp          refresh machine/date/commit from this machine, keep the rest
 #   scripts/result_header.sh --list           print one line per document: date, commit, command
 #
@@ -53,7 +53,8 @@ today=$(date -u +%F)
 commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 machine=$(here_machine)
 fail=0
-files=(docs/results/*.md)
+# README.md is the index of this folder, not a result: it has no measurement and no header.
+files=($(ls docs/results/*.md | grep -v 'docs/results/README.md$'))
 
 for f in "${files[@]}"; do
     block=$(sed -n '/<!-- result-header/,/-->/p' "$f")

@@ -545,7 +545,8 @@ and how many are stated as a claim with a confidence label.
       before the test data was seen. `[D]`
       verified-here: bash scripts/result_header.sh --check -> 14 result document(s), nine fields each, dates not in the future; a deleted train: line -> exit 1 naming docs/results/gate.md; restored -> exit 0 (m5.3.1)
 - [ ] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
-- [ ] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
+- [x] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
+      verified-here: the table names one claim and one of four confidence labels for each of the 14 files `ls docs/results/*.md` lists; comm of the two lists is empty, deleting a row prints that file alone, restoring returns empty; check_links.sh exit 0; result_header.sh --check still 14, the index is skipped (m5.3.2)
 - [ ] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
       side (the machinery exists; the reporting is the gap). `[D]`
 
