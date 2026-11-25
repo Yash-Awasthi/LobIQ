@@ -122,6 +122,22 @@ not a stale row.
   update path does not throw at all: it returns false, and `tests/no_throw_test.cpp` is compiled with
   `-fno-exceptions`, so a `throw` that creeps into the loop fails the build instead of the run (D34, D35).
 
+## Decisions that bound a pull request
+
+`docs/exec/DECISIONS.md` records what this repository has decided not to do, and a pull request meets
+those entries before a reviewer does: changing one needs a new id that supersedes it, not an argument
+in the diff.
+
+- **D1 - No live order entry.** No live venue, no order endpoint, no keys, no signing code;
+  `scripts/security_gates.sh` fails on all three. See [D1](docs/exec/DECISIONS.md).
+- **D13 - No new web surface.** HTTP stays read-only metrics plus the existing dashboard, with no `POST`
+  endpoint; a kill is tripped by a file in the run directory, so a killed run is reset only by hand
+  (D11). See [D13](docs/exec/DECISIONS.md).
+- **D15 - The ITCH side is frozen.** No further work on ITCH replay, book or backtest beyond keeping the
+  tests green. See [D15](docs/exec/DECISIONS.md).
+- **D21 - A paper fill is decided by the trade price, not by the feed's side.** A trade at p fills our
+  bid only if `p <= bid` and our ask only if `p >= ask`. See [D21](docs/exec/DECISIONS.md).
+
 ## The shape of a tool under apps/
 
 Thirty-two tools share one shape, and `scripts/apps_shape.sh` reads the source and runs the binaries to

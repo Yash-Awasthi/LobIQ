@@ -161,7 +161,7 @@ the instrument on the most recent day Nasdaq publishes and publish that, dated.
 **Done when.** A dated page exists for a real day, built by one command, and a missing day produces
 a clear error rather than an empty report.
 
-- [x] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
+- [ ] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
       (`curl -sfI … S$(mmddyy)-v50.txt.gz`), fetch with `ingest_day.sh` (the server throttles one
       connection to ~220 KB/s; aria2c opens 16), then run the report bundle: replay rate and
       invariants, `bestex`, `surveil`, `mlofi` on the top 25, three books, one `exec` shortfall run,
@@ -245,7 +245,7 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       verified-here: `git ls-files --eol` → 333 `i/lf w/lf`, 6 `i/-text` (the declared binaries), 0 CR
       bytes in scripts/lobiq, daily.sh, findings.sh, gate.tsv; fresh clone on Linux and a
       `core.autocrlf=true` Windows clone both show `i/lf w/lf` for all 333 text files (m1.1.1).
-- [x] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
+- [ ] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
       opaque `bash\r` failures. `[C]`
       verified-here: one CR injected into `scripts/lobiq` → `CRLF checkout: 1 file(s) … scripts/lobiq`,
       exit 1; clean tree → `-- line endings: 0 offenders` in 0.34 s; `Repo.LineEndings` 1.3 s (m1.1.2).
@@ -256,7 +256,7 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       rather than discovered. `[C]`
       verified-here: `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor` — 20,685 messages, walk ends
       on the last byte; truncated bundle → `the bundled .zst decompressed to nothing` (m1.1.4).
-- [x] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
+- [ ] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
       first green run recorded in STATUS. `[P]`
       verified-here: js-yaml parses 6 jobs (`windows` 9 steps), `bash -n` on all six run blocks,
       `check_cli.sh` exit 0, `ctest -N` 437; STATUS carries `needs-verify:` for the first runner run (m1.1.5).
@@ -574,9 +574,10 @@ their place; the rest is in "deliberately not now" at the end.
 - [x] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
       sanitizer reports, fuzz crash, container will not start — each with the first diagnostic
       command. `[E]`
-- [ ] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
+- [x] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
       numbers in every PR), and the D-number rules that stop a contributor adding live order entry
       or a second web surface. `[E]`
+      verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; `grep -cE '^- \*\*D(1|13|15|21)\b' CONTRIBUTING.md` -> 4 (D11 is stated in the D13 line).
 - [ ] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
       asserted. `[E]`
 - [ ] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
