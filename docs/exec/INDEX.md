@@ -40,7 +40,7 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | File | Title | Lines |
 |---|---|---|
 | ARCH.md | Architecture | 61 |
-| DECISIONS.md | Decisions | 62 |
+| DECISIONS.md | Decisions | 64 |
 | DESIGN.md | Design | 137 |
 | HW.md | Machine (measurement conditions) | 53 |
 | PERF.md | Build and runtime measurements | 143 |

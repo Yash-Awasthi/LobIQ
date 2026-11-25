@@ -418,7 +418,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 - [x] Raise the CMake floor after the CI image and the Arch package both have it; state the new
       floor in README rather than in a commit message. `[F]`
-- [ ] One-page ADR on C++26: adopt only what removes code (`std::expected` replacing the emulation,
+- [x] One-page ADR on C++26: adopt only what removes code (`std::expected` replacing the emulation,
       contract assertions). `[F]`
 - [ ] Make `pgo-use` the default release path in the container and record the measured gain per
       tool. `[F]`
@@ -1243,3 +1243,13 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   exit 1; README floor GCC 13→15 → names gcc and the missing measurement, exit 1; `ninja` moved out of
   PATH → "not installed, and the tree requires it", exit 1; record dated 2025-01-01 → "more than 180
   days ago", exit 1; restored → exit 0 | gates: verify.sh stage `toolchain`, ci.yml `gates` step
+- 2026-11-24 m3.1.2 [x] D33 in `docs/exec/DECISIONS.md`: C++26 is not adopted, and the arbiter is a
+  probe rather than a paragraph — `scripts/cxx_feature_probe.sh` compiles and runs four-line programs on
+  g++ 13/14 and clang 18/20 in C++23 and C++26 mode. Measured: `contract_assert` fails on all four
+  compilers (g++ 13 has no `-std=c++26`; g++ 14 and clang 18/20 reject it with or without `-fcontracts`);
+  `std::expected` passes on g++ 13/14 and clang 20 but fails on clang 18 in both modes, because libstdc++
+  13 guards `<expected>` on `__cpp_concepts >= 202002L` and clang 18 reports 201907L; `<print>` passes
+  everywhere but is not used | decision: a feature enters only when the probe says ok on all four
+  compilers, which today means none | finding: the plan's "std::expected replaces the emulation" half
+  has nothing to replace — the tree calls it nowhere, hot paths return `bool` plus an out-parameter, and
+  the 70 `throw` sites are I/O, config and size limits | next: m3.1.3
