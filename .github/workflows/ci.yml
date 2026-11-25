@@ -88,6 +88,9 @@ jobs:
         name: every tool has one main and names the argument it refused
         run: scripts/apps_shape.sh build/release/apps
       - if: matrix.preset == 'release'
+        name: every result document says where its numbers came from
+        run: scripts/result_header.sh --check
+      - if: matrix.preset == 'release'
         name: the ledger still reproduces its synthetic-day claims
         run: LOBIQ_BIN=build/release/apps scripts/findings.sh --check
       - if: matrix.preset == 'release'

@@ -1,5 +1,14 @@
 # MS2: order book study
 
+<!-- result-header
+machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
+date: 2026-10-31
+commit: 491e541
+seed: none
+command: none: the compared variants were removed on 2026-10-09, the numbers are a record
+raw: not stored
+-->
+
 Historical record. Only the `tick` book (and `std::map` as the test reference) remains in
 the code; the other variants compared here were removed on 2026-10-09 after this study.
 

@@ -111,6 +111,11 @@ not a stale row.
   this machine is older than either, and fails when the floor moved without a new measurement in
   `docs/results/toolchain.tsv`. Raising the floor above CMake 3.28 breaks the apt path the container
   and CI both use, and nothing in the build needs a newer one, so the record is the deliverable.
+- **A result without its six fields is a number nobody can re-derive.** Every `docs/results/*.md` carries a
+  `result-header` block: machine, date, commit, seed, command and the raw file the numbers came from.
+  `scripts/result_header.sh --check` fails on a missing field, a date in the future, a commit that is not
+  a hash and a command that is still a placeholder; `--stamp` refreshes machine/date/commit from the
+  machine doing the work and leaves the three fields only an author knows.
 - **An error says which layer raised it.** Throw `lobiq::Error(lobiq::Layer::X, "...")` from
   `src/core/error.hpp`; `tests/error_test.cpp` fails when any file under `src`, `apps` or `strategies`
   throws a bare standard exception, and checks that real throw sites carry their own layer. The book set's

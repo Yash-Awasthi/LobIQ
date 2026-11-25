@@ -445,7 +445,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 ### M3.4 Documentation as a product
 
 - [ ] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
-- [ ] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
+- [x] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
 - [x] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
       it silently. `[F]`
 - [ ] One generated diagram per subsystem (book, OMS, SimVenue, studio) from source-level structure. `[F]`
@@ -1338,3 +1338,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   bad arguments'; `check_cli.sh` -> 'all apps refuse bad arguments'; ctest 447 cases, Repo.Facts the only
   failure | verify.sh stage `apps-shape`, ci.yml steps in the build matrix and the windows job, CONTRIBUTING
   section "The shape of a tool under apps/"
+- 2026-11-25 m3.4.2 [x] every `docs/results/*.md` carries a `result-header` block with machine, date,
+  commit, seed, command and raw file path; `scripts/result_header.sh --check` refuses a missing field, a
+  date in the future, a commit that is not lowercase hex and a command that is still a placeholder, and
+  `--stamp` refreshes only the three fields a script can know | 14 documents stamped: the real-day studies
+  (microstructure, lead-lag, maker walk-forwards, surveillance, execution quality) name the five stored
+  Nasdaq days as the raw input and say they are not in the repository, the synthetic rows name seed 7 and
+  `docs/results/*.tsv`, and the MS2 record names the variant set that was removed on 2026-10-09 instead of
+  a command that no longer exists | where a document does not state its own measurement date, date and
+  commit are taken from `git log -1` for that file, which is checkable rather than invented |
+  `result_header.sh --check` -> '14 result document(s), six fields each, dates not in the future' | gates:
+  verify.sh stage `result-headers`, ci.yml step on the release matrix row, CONTRIBUTING rule

@@ -1,5 +1,14 @@
 # The gate
 
+<!-- result-header
+machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
+date: 2026-11-25
+commit: a5808a8
+seed: 7
+command: scripts/bench_gate.sh --write
+raw: docs/results/gate.tsv
+-->
+
 Every tool on one bounded workload, two columns with two different guarantees.
 
 **instructions** — cachegrind counts retired instructions, which do not depend on the machine,
