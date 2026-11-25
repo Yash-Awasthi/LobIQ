@@ -15,6 +15,7 @@
 #include "core/text.hpp"
 #include "pm/maker.hpp"
 #include "pm/reader.hpp"
+#include "pm/token_index.hpp"
 
 using lobiq::pm::Event;
 using lobiq::pm::Kind;

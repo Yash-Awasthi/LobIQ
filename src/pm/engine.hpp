@@ -18,7 +18,8 @@
 #include "exec/sim_venue.hpp"
 #include "pm/arb.hpp"
 #include "pm/maker.hpp"
-#include "pm/msg.hpp"
+#include "pm/msg_types.hpp"
+#include "pm/token_index.hpp"
 
 namespace lobiq::pm {
 

@@ -247,3 +247,38 @@ which costs 4.7 s of self time in pm_live and 2.9 s in pm_exec because it is a 1
 whole live loop inline, and in `<filesystem>`, which those units genuinely use. Splitting `pm_app.hpp` is
 the fix with a number behind it; it is the next phase's work, not a one-line change, and this item is
 closed with the measurement that says so.
+
+### The ten largest headers per layer, and the one split that paid (2026-11-25)
+
+`scripts/header_sizes.sh` ranks a header by lines × translation units that include it, with the includer
+count taken from ninja's own dependency database rather than a grep for `#include`. Line count alone puts
+`src/pm/msg.hpp` (725 lines, 11 units) and `src/backtest/backtest.hpp` (439 lines, 11 units) at the top;
+the product says the same thing but also why: `src/pm/book.hpp` is only 169 lines and reaches 18 units, so
+it is a third of the cost of `backtest.hpp`.
+
+The record is `docs/results/header-sizes.tsv` (`--write "note"`, `--check` fails when it is older than 180
+days). The three splits the plan asked for were considered on the same rule — a split has to leave a
+consumer that no longer needs the expensive part:
+
+**Done — `src/pm/msg.hpp` (725 lines, 11 units).** The decoder is the bulk; the event shapes
+(`parse_size`, `Level`, `Change`, `Event`) and the dense token index are what most consumers actually use.
+They are now `src/pm/msg_types.hpp` (65 lines) and `src/pm/token_index.hpp` (71 lines), `msg.hpp` is 620
+lines of decoder, and `src/pm/engine.hpp` — which reads events and holds a `TokenIndex` and never decodes
+text — includes the two small headers instead. Measured on a three-line stub through the front end
+(`g++ -std=c++23 -O2 -fsyntax-only`, user CPU, seven runs):
+
+| a unit that needs the event shapes and the index | user CPU |
+|---|---|
+| `#include "pm/msg.hpp"` (before) | 0.46–0.51 s |
+| `#include "pm/msg_types.hpp"` + `"pm/token_index.hpp"` | 0.36–0.42 s |
+
+About a quarter of the front end of every unit that only handles events, and it does not drift: the two
+ranges do not overlap. Full units move in the same direction but noisily: `pm_arb.cpp` 12.9 → 11.1 s CPU
+(median of three), `pm_stats.cpp` 5.5 → 5.2 s, `pm_mm.cpp` 5.7 → 6.4 s — that last one is the container,
+not the header, which is why the stub measurement is the one quoted.
+
+**Not done, with the reason.** `src/backtest/backtest.hpp` and `src/exec/arb_exec.hpp` are templates and
+inline loop bodies: the 400-plus lines *are* the thing their eleven and eight units use, so a split would
+move the cost from one header to another rather than remove it. `src/pm/engine.hpp` is in the same
+position. What those three need is fewer includes in the class, not a second file — the same conclusion
+m3.2.3 reached from the other direction.

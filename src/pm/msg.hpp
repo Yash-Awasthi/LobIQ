@@ -2,6 +2,9 @@
 
 // Typed view of the exchange's market-channel messages, decoded from a JsonTape without
 // allocation once the buffers have grown. Strings are views into the message text.
+//
+// The event shapes are in pm/msg_types.hpp and the token index in pm/token_index.hpp: this file is only
+// the decoder, which is the part that most code handling an event does not need.
 
 #include <array>
 #include <charconv>
@@ -12,60 +15,10 @@
 #include <vector>
 
 #include "net/tape.hpp"
-#include "pm/book.hpp"
+#include "pm/book.hpp"   // parse_price
+#include "pm/msg_types.hpp"
 
 namespace lobiq::pm {
-
-// Leading decimal number of `s`, 0 if there is none (strtod without its exotic forms).
-inline double parse_size(std::string_view s) {
-    // digits[.digits] with at most 15 digits: mantissa and power of ten are exact doubles, so
-    // one division rounds correctly, as from_chars does.
-    static constexpr double kPow10[] = {1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15};
-    std::uint64_t m = 0;
-    int digits = 0, frac = -1;
-    for (const char c : s) {
-        if (c >= '0' && c <= '9') m = m * 10 + static_cast<std::uint64_t>(c - '0'), ++digits;
-        else if (c == '.' && frac < 0) frac = digits;
-        else digits = 99;
-    }
-    if (digits > 0 && digits <= 15 && frac != digits && s[0] != '.')
-        return static_cast<double>(m) / kPow10[frac < 0 ? 0 : digits - frac];
-    double v = 0;
-    const char* b = s.data() + (!s.empty() && s[0] == '+');
-    const auto r = std::from_chars(b, s.data() + s.size(), v);
-    return r.ptr == b ? 0.0 : v;
-}
-
-enum class Kind : std::uint8_t { Book, PriceChange, Trade, Other, TickChange, Resolved };
-
-struct Level {
-    std::int32_t px;
-    double size;
-};
-
-struct Change {
-    std::string_view asset;
-    std::int32_t px;
-    double size;
-    bool buy;
-    std::string_view best_bid, best_ask;  // the exchange's best prices after the message
-};
-
-struct Event {
-    Kind kind = Kind::Other;
-    std::string_view type, asset;
-    std::span<const Level> bids, asks;     // Book
-    std::int32_t tick = -1;                // Book: tick_size; TickChange: new_tick_size; -1 if absent
-    std::span<const Change> changes;       // PriceChange
-    bool has_changes = false;              // PriceChange carried a price_changes list
-    std::int32_t px = -1;                  // Trade
-    std::string_view price;                // Trade: price as sent
-    double size = 0;                       // Trade
-    bool buy = false;                      // Trade: the aggressor bought
-    std::int64_t exch_ms = 0;              // exchange timestamp, ms since epoch, 0 if absent
-    std::int32_t conn = -1;                // control records ("_heartbeat", "_reconnect"): connection
-    std::span<const std::string_view> assets;  // Resolved: the market's outcome tokens; asset is the winner
-};
 
 class Decoder {
    public:
@@ -662,64 +615,6 @@ class Decoder {
     std::vector<Level> lv_;
     std::vector<Change> ch_;
     std::vector<std::string_view> sv_;
-};
-
-// Dense indices for token ids: open addressing on a hash of the id's ends.
-class TokenIndex {
-   public:
-    static constexpr std::uint32_t npos = ~0u;
-
-    // Index of `id`, assigning the next one if it is new.
-    std::uint32_t get(std::string_view id) {
-        if ((keys_.size() + 1) * 2 > slots_.size()) grow();
-        for (std::size_t i = hash(id) & mask_;; i = (i + 1) & mask_) {
-            if (slots_[i] == npos) {
-                slots_[i] = static_cast<std::uint32_t>(keys_.size());
-                keys_.emplace_back(id);
-                return slots_[i];
-            }
-            if (keys_[slots_[i]] == id) return slots_[i];
-        }
-    }
-    std::uint32_t find(std::string_view id) const {
-        if (slots_.empty()) return npos;
-        for (std::size_t i = hash(id) & mask_;; i = (i + 1) & mask_) {
-            if (slots_[i] == npos || keys_[slots_[i]] == id) return slots_[i];
-        }
-    }
-    const std::string& key(std::uint32_t i) const { return keys_[i]; }
-    std::size_t size() const { return keys_.size(); }
-
-   private:
-    static std::uint64_t load8(const char* p) {
-        std::uint64_t v;
-        __builtin_memcpy(&v, p, 8);
-        return v;
-    }
-    // Ids are decimal renderings of random 256-bit numbers, so their ends are well mixed.
-    static std::uint64_t hash(std::string_view s) {
-        std::uint64_t h = s.size();
-        if (s.size() >= 8) h ^= load8(s.data()) * 0x9E3779B97F4A7C15ull ^ load8(s.data() + s.size() - 8);
-        else
-            for (const char c : s) h = h * 131 + static_cast<unsigned char>(c);
-        h ^= h >> 29;
-        h *= 0xBF58476D1CE4E5B9ull;
-        return h ^ (h >> 32);
-    }
-    void grow() {
-        const std::size_t n = slots_.empty() ? 64 : slots_.size() * 2;
-        slots_.assign(n, npos);
-        mask_ = n - 1;
-        for (std::uint32_t k = 0; k < keys_.size(); ++k)
-            for (std::size_t i = hash(keys_[k]) & mask_;; i = (i + 1) & mask_)
-                if (slots_[i] == npos) {
-                    slots_[i] = k;
-                    break;
-                }
-    }
-    std::vector<std::uint32_t> slots_;
-    std::vector<std::string> keys_;
-    std::size_t mask_ = 0;
 };
 
 }  // namespace lobiq::pm

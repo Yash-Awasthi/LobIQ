@@ -434,7 +434,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 ### M3.3 Code shape
 
-- [ ] List the ten largest headers in `src/backtest`, `src/exec`, `src/pm` and split by
+- [x] List the ten largest headers in `src/backtest`, `src/exec`, `src/pm` and split by
       responsibility (header-only project, so no ABI constraint). `[F]`
 - [ ] One error type per layer, no exceptions on hot paths, with a test asserting no throw path is
       reachable from the book update. `[F]`
@@ -1294,3 +1294,15 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   6.8 → 6.7 s — no win inside a 20-core container's noise | conclusion in PERF.md: the time is in
   `pm_app.hpp`'s 1,500 inline lines and in `<filesystem>` itself, so the fix with a number behind it is
   splitting `pm_app.hpp` (next phase), not pruning | gates: verify.sh stage `includes`, ci.yml step
+- 2026-11-25 m3.3.1 [x] ten largest headers per layer, ranked by lines × includers with the includer count
+  from `ninja -t deps` (`scripts/header_sizes.sh`, record `docs/results/header-sizes.tsv`, `--check` fails
+  past 180 days): msg.hpp 725×11, engine.hpp 574×7, arb_exec.hpp 552×8, sim_venue.hpp 458×8, backtest.hpp
+  439×11, oms.hpp 332×10, strategies.hpp 303×2, report.hpp 264×3, reader.hpp 233×10, risk.hpp 222×11,
+  book.hpp 169×18 — one split done: `src/pm/msg.hpp` became `msg_types.hpp` (65 lines: parse_size, Level,
+  Change, Event) + `token_index.hpp` (71 lines) + a 620-line decoder, and `src/pm/engine.hpp`, which reads
+  events and never decodes text, now includes the two small headers | measured: a three-line stub through
+  the front end (`g++ -std=c++23 -O2 -fsyntax-only`, user CPU, seven runs) 0.46–0.51 s with msg.hpp vs
+  0.36–0.42 s with the two small headers, ranges that do not overlap; whole units move the same way but
+  noisily (pm_arb 12.9 → 11.1 s CPU) | not done, with the reason in PERF.md: backtest.hpp, arb_exec.hpp
+  and engine.hpp are templates and inline loops — the bulk is what their includers use, so splitting moves
+  the cost, and what they need is fewer includes, which is m3.2.3's conclusion from the other side

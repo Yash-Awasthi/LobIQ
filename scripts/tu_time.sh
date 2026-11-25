@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# How long one translation unit takes to compile, measured the way ninja does it.
+# How much work one translation unit is for the compiler, measured the way ninja does it.
 #
 #   scripts/tu_time.sh [--build DIR] [--runs N] TARGET...
 #
@@ -35,17 +35,20 @@ for obj in "${targets[@]}"; do
     # apps/CMakeFiles/pm_exec.dir/pm_exec.cpp.o -> apps/pm_exec.cpp
     src=$(printf '%s' "$obj" | sed -e 's|^build/[a-z]*/||' -e 's|CMakeFiles/[A-Za-z0-9_.-]*\.dir/||' -e 's|\.o$||')
     [ -f "$src" ] || { echo "tu_time: cannot work out the source for $obj (tried $src)" >&2; continue; }
-    times=()
+    # Wall time alone is not enough on a 20-core box: two runs of the same translation unit differ by
+    # seconds when something else is compiling. User CPU seconds are the compiler's own work and move far
+    # less, so both are reported and the CPU column is the one an include change is judged by.
+    cpus=()
     for _ in $(seq "$runs"); do
         touch "$src"
-        start=$(date +%s%N)
-        if ! ninja -C "$build" "$obj" >/dev/null 2>&1; then
+        # TIMEFORMAT with the shell builtin: no dependency on the `time` package being installed.
+        cpu=$( { TIMEFORMAT=%U; time ninja -C "$build" "$obj" >/dev/null; } 2>&1 | tail -1 )
+        if [ -z "${cpu:-}" ] || ! printf '%s' "$cpu" | grep -qE '^[0-9]+\.[0-9]+$'; then
             echo "tu_time: building $obj failed" >&2
             continue 2
         fi
-        end=$(date +%s%N)
-        times+=($(((end - start) / 1000000)))
+        cpus+=("$cpu")
     done
-    median=$(printf '%s\n' "${times[@]}" | sort -n | awk '{a[NR]=$1} END {print (NR%2) ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2}')
-    printf '%-56s %6s ms  (%s runs: %s)\n' "$obj" "$median" "$runs" "$(printf '%s ' "${times[@]}" | sed 's/ $//')"
+    median=$(printf '%s\n' "${cpus[@]}" | sort -n | awk '{a[NR]=$1} END {print (NR%2) ? a[(NR+1)/2] : (a[NR/2]+a[NR/2+1])/2}')
+    printf '%-56s %6s s CPU  (%s runs: %s)\n' "$obj" "$median" "$runs" "$(printf '%s ' "${cpus[@]}" | sed 's/ $//')"
 done
