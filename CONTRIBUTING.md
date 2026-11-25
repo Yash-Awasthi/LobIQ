@@ -167,3 +167,4 @@ that reported it as a run failure (`itch_backtest`); all three now exit 2.
 
 `plan.md` is the plan and the journal; `STATUS.md` is the current state; `docs/METHODS.md` has every
 model and estimator with its source; `docs/exec/` has the design decisions.
+Tools and flags are removed on a schedule, not without warning: [docs/DEPRECATION.md](docs/DEPRECATION.md).

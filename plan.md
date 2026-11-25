@@ -583,7 +583,8 @@ their place; the rest is in "deliberately not now" at the end.
       verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; `grep -cE '^- \*\*D(1|13|15|21)\b' CONTRIBUTING.md` -> 4 (D11 is stated in the D13 line).
 - [ ] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
       asserted. `[E]`
-- [ ] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
+- [x] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
+      verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; docs/DEPRECATION.md states announce, one minor release of overlap, remove.
 
 **Deliberately not now**, with reasons so the omission is visible: cosign and SBOM (no distribution
 channel needs them yet), SLOs and incident templates (a one-person repository has no on-call),
