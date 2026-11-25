@@ -477,7 +477,8 @@ need §8 first.
 
 ### M4.2 Research surface
 
-- [ ] Cross-day aggregation: one command over every stored day, emitting n, mean and interval. `[W]`
+- [x] Cross-day aggregation: one command over every stored day, emitting n, mean and interval. `[W]`
+      verified-here: `bash scripts/cross_day.sh --data out/lfsrc/data` → 2 days, 375565 and 374618 messages, `| messages/day | 2 | 375092 | [374618, 375565] |`; `lobiq crossday` delegates, a bad argument exits 2.
 - [ ] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
       command. `[W]`
 - [ ] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
