@@ -422,7 +422,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
       contract assertions). `[F]`
 - [x] Make `pgo-use` the default release path in the container and record the measured gain per
       tool. `[F]`
-- [ ] `lld` or `mold` in the dev container when present, with the link-time delta recorded. `[F]`
+- [x] `lld` or `mold` in the dev container when present, with the link-time delta recorded. `[F]`
 
 ### M3.2 Build speed
 
@@ -1261,3 +1261,9 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   so the profile was used rather than missing | decision: `release` stays the container default; the
   presets stay and `docs/results/pgo-gain.tsv` records the numbers, `--check` in the weekly perf workflow
   so a compiler upgrade that makes PGO pay shows up | next: m3.1.4
+- 2026-11-24 m3.1.4 [x] `scripts/link_time.sh`: per-linker build directory, full build, then relink-only
+  passes with every executable deleted, minimum of three; `lld` and `mold` installed in `Dockerfile.dev`
+  beside `ccache` | measured on 32 executables: bfd 835 ms, lld 245 ms (-71 %), mold 285 ms (-66 %) |
+  decision: bfd stays the default because 0.6 s of a 100-150 s build is inside the noise, and both
+  alternative linkers are in the image so the number is reproducible instead of quoted | record:
+  `docs/results/link-time.tsv`, `--check` keeps it recent | next: m3.2.1

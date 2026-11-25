@@ -169,3 +169,12 @@ workflow: if a compiler upgrade makes the profile pay, the record is where it wi
 summary is that these workloads are I/O- and memory-bound enough that better branch layout buys
 nothing measurable, and a 4 % slower binary shipped as the default would be a loss dressed as an
 optimisation.
+
+## Linkers (2026-11-25)
+
+Relinking all 32 executables, minimum of three relink-only passes (objects cached, executables deleted,
+nothing compiled): bfd 835 ms, lld 18.1.3 245 ms, mold 2.30.0 285 ms. lld is 71 % faster than the
+default and 0.6 s of a 100–150 s build, which is inside the noise `scripts/build_time.sh` measures and
+therefore not a default worth changing. Both are in the dev image so the comparison can be reproduced
+rather than quoted; `docs/results/link-time.tsv` is the record and `scripts/link_time.sh --check` keeps
+it recent.

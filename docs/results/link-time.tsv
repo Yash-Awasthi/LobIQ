@@ -1,0 +1,5 @@
+# Relink time per linker (scripts/link_time.sh). Columns:
+# date<TAB>linker<TAB>relink_ms<TAB>executables<TAB>vs_bfd_pct<TAB>runs<TAB>note
+2026-11-25	bfd	835	32	0	3	lld 18.1.3 and mold 2.30 installed in the dev image; relink-only passes, 32 executables
+2026-11-25	lld	245	32	-71	3	lld 18.1.3 and mold 2.30 installed in the dev image; relink-only passes, 32 executables
+2026-11-25	mold	285	32	-66	3	lld 18.1.3 and mold 2.30 installed in the dev image; relink-only passes, 32 executables
