@@ -134,7 +134,7 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **11** | names in `CMakePresets.json` |
-| source lines | **40337** | `git ls-files` over first-party sources |
+| source lines | **40422** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
