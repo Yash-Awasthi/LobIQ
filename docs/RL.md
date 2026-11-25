@@ -30,7 +30,7 @@ best until the next step and nothing is read between steps, so the replay runs a
 |---|---|
 | `t` | `v.now`, the strategy clock in nanoseconds |
 | `mid` | mid price in ticks, `-1.0` when `v.mid` is NaN |
-| `bid`, `ask` | best bid and ask, `b.bid_px` and `b.ask_px`, in ticks |
+| `bid`, `ask` | best bid and ask, `b.bid_px` and `b.ask_px`, raw Px units of 1e-4 USD per share |
 | `bid_qty`, `ask_qty` | sizes resting at those prices, `b.bid_qty` and `b.ask_qty` |
 | `inventory` | `v.inventory`, shares, signed |
 | `pnl` | `v.pnl * 1e-6`, USD for the run so far |
