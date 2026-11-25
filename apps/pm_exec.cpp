@@ -8,6 +8,7 @@
 
 #include "pm_app.hpp"
 #include "core/parallel.hpp"
+#include "core/error.hpp"
 
 namespace {
 
@@ -15,7 +16,7 @@ void on_kill_signal(int) { g_kill = true; }
 
 std::string read_file(const fs::path& p) {
     std::ifstream f(p);
-    if (!f) throw std::runtime_error("cannot read " + p.string());
+    if (!f) throw lobiq::Error(lobiq::Layer::Apps, "cannot read " + p.string());
     std::stringstream ss;
     ss << f.rdbuf();
     return ss.str();
@@ -23,7 +24,7 @@ std::string read_file(const fs::path& p) {
 
 void write_file(const fs::path& p, const std::string& text) {
     std::ofstream f(p);
-    if (!(f << text)) throw std::runtime_error("cannot write " + p.string());
+    if (!(f << text)) throw lobiq::Error(lobiq::Layer::Apps, "cannot write " + p.string());
 }
 
 // Next session number from EXEC_DIR/session.counter; never reused (T6).
@@ -32,7 +33,7 @@ std::uint16_t next_session(const fs::path& dir) {
     const fs::path p = dir / "session.counter";
     long n = 0;
     if (fs::exists(p)) n = std::atol(read_file(p).c_str());
-    if (n < 0 || n >= 65'535) throw std::runtime_error(p.string() + ": session numbers used up or corrupt");
+    if (n < 0 || n >= 65'535) throw lobiq::Error(lobiq::Layer::Apps, p.string() + ": session numbers used up or corrupt");
     write_file(p, std::to_string(n + 1) + "\n");
     return static_cast<std::uint16_t>(n + 1);
 }
@@ -51,7 +52,7 @@ int sweep(const Options& base, const std::vector<std::pair<std::string, std::vec
             }
         combos = std::move(next);
     }
-    if (combos.size() > 256) throw std::runtime_error("sweep has " + std::to_string(combos.size()) + " runs; at most 256");
+    if (combos.size() > 256) throw lobiq::Error(lobiq::Layer::Apps, "sweep has " + std::to_string(combos.size()) + " runs; at most 256");
     std::vector<PmSweepRun> runs(combos.size());
     std::vector<Options> opts(combos.size(), base);
     for (std::size_t i = 0; i < combos.size(); ++i) {
@@ -72,7 +73,7 @@ int sweep(const Options& base, const std::vector<std::pair<std::string, std::vec
             error = e.what();
         }
     });
-    if (!error.empty()) throw std::runtime_error(error);
+    if (!error.empty()) throw lobiq::Error(lobiq::Layer::Apps, error);
     const char* cols[] = {"ledger_pnl_usd", "fees_usd", "maker_fills", "taker_fills", "arb_attempts", "arb_realised_usd", "kill", "decision_hash_v2"};
     for (const auto& [k, v] : axes) std::printf("%s\t", k.c_str());
     for (const char* c : cols) std::printf("%s%s", c, c == cols[std::size(cols) - 1] ? "\n" : "\t");
@@ -191,7 +192,7 @@ int main(int argc, char** argv) {
                 }
                 fs::remove(latch);
             }
-            if (fs::exists(o.run)) throw std::runtime_error(o.run.string() + " exists: a paper run needs a new directory");
+            if (fs::exists(o.run)) throw lobiq::Error(lobiq::Layer::Apps, o.run.string() + " exists: a paper run needs a new directory");
             fs::create_directories(o.run);
             o.engine.session = next_session(exec_dir);
             std::string overrides;

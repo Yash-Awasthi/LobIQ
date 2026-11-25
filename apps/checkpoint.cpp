@@ -22,6 +22,7 @@
 #include "data/store.hpp"
 #include "feed/itch.hpp"
 #include "core/parallel.hpp"
+#include "core/error.hpp"
 
 namespace {
 
@@ -60,7 +61,7 @@ std::uint64_t write(const std::filesystem::path& dir, std::uint16_t loc, std::ui
             comp.resize(ZSTD_compressBound(raw.size()));
             const std::size_t n =
                 ZSTD_compress(comp.data(), comp.size(), raw.data(), raw.size(), 3);
-            if (ZSTD_isError(n)) throw std::runtime_error("zstd compress failed");
+            if (ZSTD_isError(n)) throw lobiq::Error(lobiq::Layer::Apps, "zstd compress failed");
             const std::uint64_t seq = k < idx.size() ? idx[k].first_seq : ap.seq + 1;
             const data::CheckpointEntry e{offset,
                                     static_cast<std::uint32_t>(n),
@@ -74,7 +75,7 @@ std::uint64_t write(const std::filesystem::path& dir, std::uint16_t loc, std::ui
         }
         if (k < idx.size()) since += play(rd, ap, idx[k].n_msgs);
     }
-    if (!ckp || !cki) throw std::runtime_error("checkpoint write failed");
+    if (!ckp || !cki) throw lobiq::Error(lobiq::Layer::Apps, "checkpoint write failed");
     return written;
 }
 

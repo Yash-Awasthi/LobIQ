@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "core/sha256.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::data {
 
@@ -37,10 +38,10 @@ struct GzipReader::Impl {
 
 GzipReader::GzipReader(const std::filesystem::path& path) : impl_(std::make_unique<Impl>()) {
     impl_->file = std::fopen(path.c_str(), "rb");
-    if (!impl_->file) throw std::runtime_error("cannot open " + path.string());
+    if (!impl_->file) throw lobiq::Error(lobiq::Layer::Data, "cannot open " + path.string());
     if (zng_inflateInit2(&impl_->strm, kGzipWindowBits) != Z_OK) {
         std::fclose(impl_->file);
-        throw std::runtime_error("zlib-ng init failed");
+        throw lobiq::Error(lobiq::Layer::Data, "zlib-ng init failed");
     }
 }
 
@@ -56,7 +57,7 @@ std::size_t GzipReader::read(std::uint8_t* dst, std::size_t n) {
 
     while (s.strm.avail_out > 0 && !s.done) {
         if (s.strm.avail_in == 0 && !s.refill()) {
-            throw std::runtime_error("gzip stream truncated");
+            throw lobiq::Error(lobiq::Layer::Data, "gzip stream truncated");
         }
         const int rc = zng_inflate(&s.strm, Z_NO_FLUSH);
         if (rc == Z_STREAM_END) {
@@ -67,7 +68,7 @@ std::size_t GzipReader::read(std::uint8_t* dst, std::size_t n) {
                 zng_inflateReset(&s.strm);
             }
         } else if (rc != Z_OK && rc != Z_BUF_ERROR) {
-            throw std::runtime_error(std::string("gzip error: ") +
+            throw lobiq::Error(lobiq::Layer::Data, std::string("gzip error: ") +
                                      (s.strm.msg ? s.strm.msg : "unknown"));
         }
     }

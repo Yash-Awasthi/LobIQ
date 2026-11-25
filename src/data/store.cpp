@@ -14,6 +14,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include "core/error.hpp"
 
 namespace lobiq::data {
 
@@ -34,17 +35,17 @@ std::filesystem::path path_for(const std::filesystem::path& dir, std::uint16_t l
 void append_file(const std::filesystem::path& p, const void* data, std::size_t n) {
     std::ofstream f(p, std::ios::binary | std::ios::app);
     f.write(static_cast<const char*>(data), static_cast<std::streamsize>(n));
-    if (!f) throw std::runtime_error("write failed: " + p.string());
+    if (!f) throw lobiq::Error(lobiq::Layer::Data, "write failed: " + p.string());
 }
 
 std::vector<IndexEntry> read_index(const std::filesystem::path& dir, std::uint16_t locate) {
     std::ifstream idx(path_for(dir, locate, ".idx"), std::ios::binary | std::ios::ate);
-    if (!idx) throw std::runtime_error("no index for locate " + std::to_string(locate));
+    if (!idx) throw lobiq::Error(lobiq::Layer::Data, "no index for locate " + std::to_string(locate));
     std::vector<IndexEntry> out(static_cast<std::size_t>(idx.tellg()) / sizeof(IndexEntry));
     idx.seekg(0);
     idx.read(reinterpret_cast<char*>(out.data()),
              static_cast<std::streamsize>(out.size() * sizeof(IndexEntry)));
-    if (!idx) throw std::runtime_error("cannot read index for locate " + std::to_string(locate));
+    if (!idx) throw lobiq::Error(lobiq::Layer::Data, "cannot read index for locate " + std::to_string(locate));
     return out;
 }
 
@@ -66,18 +67,18 @@ void read_chunk(const std::filesystem::path& zst_path, Codec codec, const IndexE
     std::ifstream zst(zst_path, std::ios::binary);
     zst.seekg(static_cast<std::streamoff>(e.offset));
     zst.read(reinterpret_cast<char*>(comp.data()), e.comp_size);
-    if (!zst) throw std::runtime_error("short read on chunk");
+    if (!zst) throw lobiq::Error(lobiq::Layer::Data, "short read on chunk");
     raw.resize(e.raw_size);
     if (codec == Codec::Lz4) {
         const int n = LZ4_decompress_safe(reinterpret_cast<const char*>(comp.data()),
                                           reinterpret_cast<char*>(raw.data()),
                                           static_cast<int>(comp.size()), static_cast<int>(raw.size()));
         if (n < 0 || static_cast<std::uint32_t>(n) != e.raw_size)
-            throw std::runtime_error("corrupt chunk");
+            throw lobiq::Error(lobiq::Layer::Data, "corrupt chunk");
         return;
     }
     const std::size_t n = ZSTD_decompress(raw.data(), raw.size(), comp.data(), comp.size());
-    if (ZSTD_isError(n) || n != e.raw_size) throw std::runtime_error("corrupt chunk");
+    if (ZSTD_isError(n) || n != e.raw_size) throw lobiq::Error(lobiq::Layer::Data, "corrupt chunk");
 }
 
 // Parses the record at `pos`; false if it overruns the chunk.
@@ -101,12 +102,12 @@ std::size_t compress_chunk(Codec codec, const std::vector<std::uint8_t>& raw,
         const int n = LZ4_compress_HC(reinterpret_cast<const char*>(raw.data()),
                                       reinterpret_cast<char*>(out.data()), static_cast<int>(raw.size()),
                                       static_cast<int>(out.size()), kLz4Level);
-        if (n <= 0) throw std::runtime_error("lz4 compress failed");
+        if (n <= 0) throw lobiq::Error(lobiq::Layer::Data, "lz4 compress failed");
         return static_cast<std::size_t>(n);
     }
     out.resize(ZSTD_compressBound(raw.size()));
     const std::size_t n = ZSTD_compress(out.data(), out.size(), raw.data(), raw.size(), kLevel);
-    if (ZSTD_isError(n)) throw std::runtime_error(ZSTD_getErrorName(n));
+    if (ZSTD_isError(n)) throw lobiq::Error(lobiq::Layer::Data, ZSTD_getErrorName(n));
     return n;
 }
 
@@ -131,7 +132,7 @@ std::uint64_t transcode_symbol(const std::filesystem::path& src, const std::file
         out_idx.write(reinterpret_cast<const char*>(&o), sizeof o);
         offset += n;
     }
-    if (!out || !out_idx) throw std::runtime_error("write failed: " + out_path.string());
+    if (!out || !out_idx) throw lobiq::Error(lobiq::Layer::Data, "write failed: " + out_path.string());
     return offset;
 }
 
@@ -228,7 +229,7 @@ bool SymbolReader::next(Record& out) {
         if (chunk_ >= idx_.size()) return false;
         load(chunk_++);
     }
-    if (!parse_record(raw_, pos_, out)) throw std::runtime_error("corrupt record");
+    if (!parse_record(raw_, pos_, out)) throw lobiq::Error(lobiq::Layer::Data, "corrupt record");
     pos_ += kRecordHeader + out.len;
     return true;
 }
@@ -299,7 +300,7 @@ void MergedReader::take_chunk(std::uint32_t sym) {
     std::unique_lock lock(mu_);
     data_.wait(lock, [this] { return (!ready_.empty() && ready_.front().done) || error_; });
     if (ready_.empty() || !ready_.front().done) std::rethrow_exception(error_);
-    if (ready_.front().sym != sym) throw std::logic_error("chunks out of order");
+    if (ready_.front().sym != sym) throw lobiq::Error(lobiq::Layer::Data, "chunks out of order");
     syms_[sym].bufs.push_back(std::move(ready_.front().raw));
     ready_.pop_front();
     ++popped_;
@@ -308,7 +309,7 @@ void MergedReader::take_chunk(std::uint32_t sym) {
 }
 
 void MergedReader::wait_read_ahead() {
-    if (ahead_ < order_.size()) throw std::logic_error("read-ahead smaller than the chunk count");
+    if (ahead_ < order_.size()) throw lobiq::Error(lobiq::Layer::Data, "read-ahead smaller than the chunk count");
     std::unique_lock lock(mu_);
     data_.wait(lock, [this] { return done_ == order_.size() || error_; });
     if (error_) std::rethrow_exception(error_);
@@ -341,14 +342,14 @@ bool MergedReader::fill() {
             }
             Record rec{};
             if (!parse_record(s.bufs.front(), s.pos, rec))
-                throw std::runtime_error("corrupt record");
+                throw lobiq::Error(lobiq::Layer::Data, "corrupt record");
             if (rec.seq >= end) {
                 key = rec.seq;
                 break;
             }
             const std::uint64_t i = rec.seq - base_;
             if (rec.seq < base_ || bits_[i / 64] >> (i % 64) & 1)
-                throw std::runtime_error("sequence numbers not increasing");
+                throw lobiq::Error(lobiq::Layer::Data, "sequence numbers not increasing");
             slots_[i] = {rec.data, rec.len, sym};
             bits_[i / 64] |= std::uint64_t{1} << (i % 64);
             s.pos += kRecordHeader + rec.len;

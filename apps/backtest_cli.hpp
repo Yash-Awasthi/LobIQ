@@ -12,6 +12,7 @@
 #include "backtest/registry.hpp"
 #include "data/store.hpp"
 #include "feed/itch.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::app {
 
@@ -45,7 +46,7 @@ inline std::uint16_t find_locate(const std::filesystem::path& store, const std::
             if (rec.data[0] == 'R') itch::dispatch(rec.data, rec.len, h);
         if (name == sym) return loc;
     }
-    throw std::runtime_error("symbol " + sym + " not in store");
+    throw lobiq::Error(lobiq::Layer::Apps, "symbol " + sym + " not in store");
 }
 
 // Venue, latency and risk settings from the key=value arguments.

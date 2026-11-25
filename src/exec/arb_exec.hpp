@@ -11,6 +11,7 @@
 #include "exec/ledger.hpp"
 #include "exec/types.hpp"
 #include "pm/book.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::exec {
 
@@ -201,7 +202,7 @@ class ArbExec {
     // Setup only. A pair is the Yes and No of one market: it can merge and split (D17); any other
     // group only buys complete sets and holds them (D10).
     void add_group(const std::vector<std::uint32_t>& tokens, bool pair) {
-        if (tokens.size() < 2 || tokens.size() > 255) throw std::runtime_error("arb group needs 2..255 legs");
+        if (tokens.size() < 2 || tokens.size() > 255) throw lobiq::Error(lobiq::Layer::Exec, "arb group needs 2..255 legs");
         Group g;
         g.pair = pair;
         for (const std::uint32_t t : tokens) {

@@ -11,6 +11,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "core/error.hpp"
 
 namespace lobiq::report {
 
@@ -160,7 +161,7 @@ inline std::string page(const std::string& title, const std::string& subtitle, c
 
 inline void write_file(const std::string& path, const std::string& text) {
     std::ofstream f(path, std::ios::binary);
-    if (!(f << text)) throw std::runtime_error("cannot write " + path);
+    if (!(f << text)) throw lobiq::Error(lobiq::Layer::Report, "cannot write " + path);
 }
 
 }  // namespace lobiq::report

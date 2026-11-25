@@ -11,6 +11,7 @@
 #include <fstream>
 #include <stdexcept>
 #include <vector>
+#include "core/error.hpp"
 
 namespace lobiq::data {
 
@@ -43,9 +44,9 @@ inline std::vector<std::uint8_t> read_state(std::ifstream& ckp, const Checkpoint
     std::vector<std::uint8_t> comp(e.comp_size), raw(e.raw_size);
     ckp.seekg(static_cast<std::streamoff>(e.offset));
     ckp.read(reinterpret_cast<char*>(comp.data()), e.comp_size);
-    if (!ckp) throw std::runtime_error("short checkpoint read");
+    if (!ckp) throw lobiq::Error(lobiq::Layer::Data, "short checkpoint read");
     const std::size_t n = ZSTD_decompress(raw.data(), raw.size(), comp.data(), comp.size());
-    if (ZSTD_isError(n) || n != raw.size()) throw std::runtime_error("corrupt checkpoint");
+    if (ZSTD_isError(n) || n != raw.size()) throw lobiq::Error(lobiq::Layer::Data, "corrupt checkpoint");
     return raw;
 }
 

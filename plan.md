@@ -436,7 +436,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 - [x] List the ten largest headers in `src/backtest`, `src/exec`, `src/pm` and split by
       responsibility (header-only project, so no ABI constraint). `[F]`
-- [ ] One error type per layer, no exceptions on hot paths, with a test asserting no throw path is
+- [x] One error type per layer, no exceptions on hot paths, with a test asserting no throw path is
       reachable from the book update. `[F]`
 - [ ] Normalise `apps/`: one tool, one `main`, shared `args.hpp` and `backtest_cli.hpp`; document the
       pattern in CONTRIBUTING. `[F]`
@@ -1316,3 +1316,12 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `tick_book::add` fails the build with `exception handling disabled, use '-fexceptions' to enable`, and
   restoring it passes; ctest 443 cases with Repo.Facts the only failure (the tree under test is a copy
   outside git) | still open in this item: one error type per layer | D34 in DECISIONS.md
+- 2026-11-25 m3.3.2 [x] one error type per layer: `src/core/error.hpp` defines `lobiq::Error` carrying a
+  `Layer` tag and deriving from `std::runtime_error`, and 76 throw sites in `src`, `apps` and `strategies`
+  were converted (including the five `std::logic_error`/`std::invalid_argument` ones); the message text is
+  unchanged because logs and two tests read it, the layer is data (`e.layer()`, `lobiq::layer_name`) |
+  `tests/error_test.cpp` asserts the tag, that the config parser reports pm and a store read reports data,
+  and scans the tree for any file that still throws a bare standard exception (`std::bad_alloc` excepted,
+  it is the allocator's own, D34) — that scan is what found the three strategy files the first pass missed
+  | D35 in DECISIONS.md; CONTRIBUTING rule added | ctest 447 cases, Repo.Facts the only failure (copy
+  outside git)

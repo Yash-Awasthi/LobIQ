@@ -23,6 +23,7 @@
 
 #include "core/spsc.hpp"
 #include "pm/msg.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::pm {
 
@@ -39,7 +40,7 @@ void stream_record_file(const std::filesystem::path& p, Chunk&& chunk) {
         void operator()(std::FILE* f) const { std::fclose(f); }
     };
     std::unique_ptr<std::FILE, Close> f(std::fopen(p.c_str(), "rb"));
-    if (!f) throw std::runtime_error("cannot open " + p.string());
+    if (!f) throw lobiq::Error(lobiq::Layer::Pm, "cannot open " + p.string());
     std::vector<char> in(1 << 20), out(ZSTD_DStreamOutSize() * 4);
     if (p.extension() != ".zst") {
         while (const std::size_t n = std::fread(in.data(), 1, in.size(), f.get())) chunk(std::string_view(in.data(), n));
@@ -52,11 +53,11 @@ void stream_record_file(const std::filesystem::path& p, Chunk&& chunk) {
         while (ib.pos < ib.size) {
             ZSTD_outBuffer ob{out.data(), out.size(), 0};
             last = ZSTD_decompressStream(z.get(), &ob, &ib);
-            if (ZSTD_isError(last)) throw std::runtime_error("decompress failed: " + p.string());
+            if (ZSTD_isError(last)) throw lobiq::Error(lobiq::Layer::Pm, "decompress failed: " + p.string());
             chunk(std::string_view(out.data(), ob.pos));
         }
     }
-    if (last != 0) throw std::runtime_error("truncated frame: " + p.string());
+    if (last != 0) throw lobiq::Error(lobiq::Layer::Pm, "truncated frame: " + p.string());
 }
 
 // Anything after the last newline is dropped: an uncatchable stop or a crash can leave a torn line
@@ -143,7 +144,7 @@ class Pipeline {
                 std::size_t cut = fill;
                 if (!all) {
                     while (cut > 0 && block(cur)[cut - 1] != '\n') --cut;
-                    if (cut == 0) throw std::runtime_error("record line longer than a block");
+                    if (cut == 0) throw lobiq::Error(lobiq::Layer::Pm, "record line longer than a block");
                 }
                 const std::uint32_t next = free_.pop();
                 std::memcpy(block(next), block(cur) + cut, fill - cut);

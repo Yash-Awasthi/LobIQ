@@ -22,6 +22,7 @@
 #include "data/store.hpp"
 #include "days.hpp"
 #include "feed/itch.hpp"
+#include "core/error.hpp"
 
 namespace {
 
@@ -36,7 +37,7 @@ std::uint64_t write_symbol(const std::filesystem::path& dir, std::uint16_t loc, 
     if (!msg || !ob) {
         if (msg) std::fclose(msg);
         if (ob) std::fclose(ob);
-        throw std::runtime_error("cannot write " + stem + "_*.csv");
+        throw lobiq::Error(lobiq::Layer::Apps, "cannot write " + stem + "_*.csv");
     }
     book::TickBook b;
     std::uint64_t ts = 0, lines = 0;

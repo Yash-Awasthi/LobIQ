@@ -11,6 +11,7 @@
 
 #include "backtest/registry.hpp"
 #include "strategy/features.hpp"
+#include "core/error.hpp"
 
 using namespace lobiq::backtest;
 
@@ -22,10 +23,10 @@ struct AlphaModel {
 
     void load(const std::string& path) {
         std::ifstream f(path);
-        if (!f) throw std::runtime_error("cannot read " + path);
+        if (!f) throw lobiq::Error(lobiq::Layer::Strategy, "cannot read " + path);
         std::string magic, key;
         int version = 0;
-        if (!(f >> magic >> version) || magic != "LOBIQ-ALPHA" || version != 1) throw std::runtime_error("not an alpha model: " + path);
+        if (!(f >> magic >> version) || magic != "LOBIQ-ALPHA" || version != 1) throw lobiq::Error(lobiq::Layer::Strategy, "not an alpha model: " + path);
         std::size_t n = 0;
         double v;
         while (f >> key) {
@@ -38,11 +39,11 @@ struct AlphaModel {
             if (key == "half_width") half_width = v;
         }
         const auto& names = lobiq::strategy::SymbolFeatures::kNames;
-        if (n != names.size()) throw std::runtime_error("alpha model has " + std::to_string(n) + " features, the backtester " + std::to_string(names.size()));
+        if (n != names.size()) throw lobiq::Error(lobiq::Layer::Strategy, "alpha model has " + std::to_string(n) + " features, the backtester " + std::to_string(names.size()));
         for (std::size_t j = 0; j < n; ++j) {
             std::string name;
             double m, s, c;
-            if (!(f >> name >> m >> s >> c) || name != names[j]) throw std::runtime_error("alpha model feature " + std::to_string(j) + " is not " + names[j]);
+            if (!(f >> name >> m >> s >> c) || name != names[j]) throw lobiq::Error(lobiq::Layer::Strategy, "alpha model feature " + std::to_string(j) + " is not " + names[j]);
             mean.push_back(m), inv_sd.push_back(1 / s), coef.push_back(c);
         }
     }

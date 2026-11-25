@@ -24,6 +24,7 @@
 #include "engine/scheduler.hpp"
 #include "feed/itch.hpp"
 #include "strategy/multi_features.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::backtest {
 
@@ -139,7 +140,7 @@ class Backtest {
                                         std::find(index.begin(), index.end(), loc) - index.begin());
             now_ = ts;
             if (slot == 0) exchange_event(rec.data, rec.len, ts);
-            if (rec.len > sizeof(Md::msg)) throw std::runtime_error("message too long");
+            if (rec.len > sizeof(Md::msg)) throw lobiq::Error(lobiq::Layer::Backtest, "message too long");
             Md m{rec.seq, slot, static_cast<std::uint8_t>(rec.len), {}};
             std::memcpy(m.msg, rec.data, rec.len);
             md_.push_back(m);
@@ -191,7 +192,7 @@ class Backtest {
         }
         execution_window(ts);
         if (c_.check_identity && !acct_.identity_holds())
-            throw std::logic_error("PnL identity broken");
+            throw lobiq::Error(lobiq::Layer::Backtest, "PnL identity broken");
         while (ts >= c_.start_ns && ts <= c_.end_ns && minute_end() <= ts) {
             sum_.minute_pnl.push_back(acct_.total_pnl());
         }

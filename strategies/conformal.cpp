@@ -10,6 +10,7 @@
 
 #include "backtest/registry.hpp"
 #include "strategy/conformal.hpp"
+#include "core/error.hpp"
 
 using namespace lobiq::backtest;
 
@@ -71,7 +72,7 @@ LOBIQ_STRATEGY("conformal",
                  s.tick = static_cast<double>(r.config.exchange.tick);
                  s.horizon_s = p.get("horizon_s", 1);
                  s.sample_s = p.get("sample_s", 0.1);
-                 if (!(s.horizon_s > 0 && s.sample_s > 0)) throw std::runtime_error("conformal needs horizon_s > 0 and sample_s > 0");
+                 if (!(s.horizon_s > 0 && s.sample_s > 0)) throw lobiq::Error(lobiq::Layer::Strategy, "conformal needs horizon_s > 0 and sample_s > 0");
                  s.horizon_ns = static_cast<std::uint64_t>(s.horizon_s * 1e9);
                  s.sample_ns = static_cast<std::uint64_t>(s.sample_s * 1e9);
                  s.ring.resize(static_cast<std::size_t>(std::ceil(s.horizon_s / s.sample_s)) + 2);

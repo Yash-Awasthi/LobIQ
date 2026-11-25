@@ -19,6 +19,7 @@
 #include "feed/itch.hpp"
 #include "strategy/microstructure.hpp"
 #include "strategy/realism.hpp"
+#include "core/error.hpp"
 
 namespace {
 
@@ -104,7 +105,7 @@ struct Collector {
 Stats collect(const std::filesystem::path& dir, const std::string& sym) {
     const auto names = data::read_symbols(dir);
     const auto it = names.find(sym);
-    if (it == names.end()) throw std::runtime_error("symbol " + sym + " not in " + dir.string());
+    if (it == names.end()) throw lobiq::Error(lobiq::Layer::Apps, "symbol " + sym + " not in " + dir.string());
     Stats s;
     book::TickBook b;
     Collector c{b, s};

@@ -23,6 +23,7 @@
 #include "pm/engine.hpp"
 #include "pm/gamma.hpp"
 #include "pm/reader.hpp"
+#include "core/error.hpp"
 
 namespace lobiq::pm {
 
@@ -66,7 +67,7 @@ struct Session {
     static Session load(const std::filesystem::path& p) {
         Session s;
         std::ifstream f(p);
-        if (!f) throw std::runtime_error("cannot read " + p.string());
+        if (!f) throw lobiq::Error(lobiq::Layer::Pm, "cannot read " + p.string());
         std::size_t n = 0;
         for (std::string line; std::getline(f, line);) {
             ++n;
@@ -174,7 +175,7 @@ class Recorder {
         }
         path_ = dir_ / "c0" / (utc_time(static_cast<std::time_t>(hour * 3600), "%Y%m%dT%H") + ".jsonl");
         f_ = std::fopen(path_.c_str(), "ab");
-        if (!f_) throw std::runtime_error("cannot write " + path_.string());
+        if (!f_) throw lobiq::Error(lobiq::Layer::Pm, "cannot write " + path_.string());
         std::setvbuf(f_, nullptr, _IOFBF, 1 << 20);
     }
 

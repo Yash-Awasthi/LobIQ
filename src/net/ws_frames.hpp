@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include "core/error.hpp"
 
 namespace lobiq::net {
 
@@ -132,7 +133,7 @@ class WsParser {
             auto* h = reinterpret_cast<std::uint8_t*>(buf_.get() + off_);
             const bool fin = h[0] & 0x80;
             const int op = h[0] & 0x0F;
-            if (h[0] & 0x70) throw std::runtime_error("ws: reserved bits set");
+            if (h[0] & 0x70) throw lobiq::Error(lobiq::Layer::Net, "ws: reserved bits set");
             const bool masked = h[1] & 0x80;
             std::uint64_t len = h[1] & 0x7F;
             std::size_t hdr = 2;
@@ -146,7 +147,7 @@ class WsParser {
                 for (int i = 0; i < 8; ++i) len = (len << 8) | h[2 + i];
                 hdr = 10;
             }
-            if (len > kMaxMessage) throw std::runtime_error("ws: frame too large");
+            if (len > kMaxMessage) throw lobiq::Error(lobiq::Layer::Net, "ws: frame too large");
             const std::size_t mask_len = masked ? 4 : 0;
             if (len_ - off_ < hdr + mask_len + len) return rewind(), false;
             char* payload = buf_.get() + off_ + hdr + mask_len;
@@ -156,12 +157,12 @@ class WsParser {
             off_ += hdr + mask_len + n;
 
             if (op >= 8) {  // control frames are never fragmented
-                if (!fin || len > 125) throw std::runtime_error("ws: bad control frame");
+                if (!fin || len > 125) throw lobiq::Error(lobiq::Layer::Net, "ws: bad control frame");
                 out = {op, std::string_view(payload, n)};
                 return true;
             }
             if (op != kCont) {
-                if (in_frag_) throw std::runtime_error("ws: new message inside a fragmented one");
+                if (in_frag_) throw lobiq::Error(lobiq::Layer::Net, "ws: new message inside a fragmented one");
                 if (fin) {  // the usual case: one frame, no copy
                     out = {op, std::string_view(payload, n)};
                     return true;
@@ -169,10 +170,10 @@ class WsParser {
                 frag_op_ = op;
                 frag_.clear();
             } else if (!in_frag_) {
-                throw std::runtime_error("ws: continuation without a message");
+                throw lobiq::Error(lobiq::Layer::Net, "ws: continuation without a message");
             }
             frag_.append(payload, n);
-            if (frag_.size() > kMaxMessage) throw std::runtime_error("ws: message too large");
+            if (frag_.size() > kMaxMessage) throw lobiq::Error(lobiq::Layer::Net, "ws: message too large");
             in_frag_ = !fin;
             if (fin) {
                 out = {frag_op_, frag_};
