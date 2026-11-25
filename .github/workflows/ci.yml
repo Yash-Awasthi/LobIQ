@@ -241,6 +241,8 @@ jobs:
       # lying about what the layer contains.
       - name: the index lists every document in docs/exec
         run: scripts/docs_index.sh --check
+      - name: every relative link in the docs resolves
+        run: scripts/check_links.sh --check
       # A dependency pin with no date on it is a pin nobody re-reads. The policy is one bump a quarter
       # with the dependency diff in the PR; this is the part a machine can hold.
       - name: the vcpkg baseline is recorded and recent

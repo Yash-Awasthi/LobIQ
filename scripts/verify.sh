@@ -85,6 +85,8 @@ stage "security-gates" scripts/security_gates.sh
 # than pretend the local gate covered the supply chain (CI runs them weekly in security-weekly.yml).
 if command -v trivy >/dev/null; then stage "supply-chain" scripts/deps_scan.sh --check; else echo "verify: trivy is not installed; the supply-chain stage ran only in CI"; fi
 stage "docs-index" scripts/docs_index.sh --check
+# A link is a command to the reader: follow it before you ship it.
+stage "links" scripts/check_links.sh --check
 stage "ledger" scripts/findings.sh --check
 stage "advertised-counts" scripts/repo_facts.sh --build "$build" --check
 stage "perf-instructions" scripts/bench_gate.sh "$build" --check

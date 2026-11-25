@@ -566,7 +566,7 @@ their place; the rest is in "deliberately not now" at the end.
 
 - [ ] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
       ships a migration note, because those files are the repository's real API. `[E]`
-- [ ] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
+- [x] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
       sanitizer reports, fuzz crash, container will not start — each with the first diagnostic
       command. `[E]`
 - [ ] `CONTRIBUTING.md` (does not exist): the pre-push gate, the measurement rule (before/after
@@ -1215,3 +1215,15 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   tick de54a82e…`, exit 1, and exit 0 after the restore | needs-verify: the real-day run (a Nasdaq day
   is 11.5 GB, which this container has no room to ingest); the job runs it in CI from the daily cache |
   next: M3 items
+- 2026-11-24 m3.4.1 [partial] `scripts/check_links.sh`: every relative link in the tree's markdown has
+  to resolve, run in `scripts/verify.sh` and the CI `gates` job; the Pages half of the bullet needs a
+  repository setting, so it stays open | proof: 50 relative links in 44 files, all resolve; a planted
+  `docs/NOPE.md` link → named, exit 1, and exit 0 after the restore | defect: the first run found one
+  dead link, `docs/ONBOARDING.md` → `docs/RUNBOOK.md`
+- 2026-11-24 m6.1 [x] `docs/RUNBOOK.md`: nine failure modes (build, clean checkout, demo drift, perf
+  gate, sanitizer, fuzz crash, container, studio, a gate you think is wrong), each with the one command
+  to run first and what the answer means — written from the failures this repository has actually had,
+  including the `VCPKG_INSTALLED_DIR` moved and the pinned digest withdrawn | proof: every command in it
+  appears in a script that exists (`verify.sh --list`, `bench_gate.sh --noise`, `check_links.sh`,
+  `test_studio.py`), and `scripts/check_links.sh` resolves the file's own links | next: Phase 6 support
+  matrix
