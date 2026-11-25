@@ -81,6 +81,9 @@ stage "build" cmake --build "$build"
 stage "suite" ctest --test-dir "$build" --output-on-failure
 stage "cli-arguments" scripts/check_cli.sh "$apps"
 stage "security-gates" scripts/security_gates.sh
+# The scanners need network and ~10 minutes of database download; skip them here and say so, rather
+# than pretend the local gate covered the supply chain (CI runs them weekly in security-weekly.yml).
+if command -v trivy >/dev/null; then stage "supply-chain" scripts/deps_scan.sh --check; else echo "verify: trivy is not installed; the supply-chain stage ran only in CI"; fi
 stage "docs-index" scripts/docs_index.sh --check
 stage "ledger" scripts/findings.sh --check
 stage "advertised-counts" scripts/repo_facts.sh --build "$build" --check

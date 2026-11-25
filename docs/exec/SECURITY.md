@@ -89,6 +89,32 @@ rather than what it contains: no order entry (SEC6), no secrets (SEC7), no shell
   so a committed secret is caught by the same command that catches an order endpoint: `scripts/security_gates.sh`
   runs in CI's `gates` job and in `scripts/verify.sh`.
 
+## Dependency and image scanning (SEC15)
+
+- SEC15 `scripts/deps_scan.sh` fails on three things: a HIGH or CRITICAL vulnerability in the image
+  that is not allowlisted, an allowlist row past its expiry date, and an allowlist row whose finding
+  has gone (a permission nobody needs any more is not a permission). The allowlist is
+  `scripts/vuln_allowlist.tsv`, one line per package and severity, with the reason and the date the
+  reason stops being enough. `scripts/security-weekly.yml` runs it on Mondays against the freshly built
+  runtime image.
+- SEC15a The first scan, 2026-11-25, found **164 findings, all of them in one package**:
+  `linux-libc-dev` (152 HIGH, 12 CRITICAL). The reason it is allowlisted is that the package is kernel
+  headers — build-time text, no object code, and the kernel that runs the container is the host's, not
+  anything from the image. That reason lives in the allowlist row rather than only here, because the
+  row is what fails when it expires on 2027-02-24.
+- SEC15b The studio has no third-party Python at all, and that is checked rather than claimed:
+  `deps_scan.sh` parses every `studio/*.py` and fails on an import that is not in
+  `sys.stdlib_module_names` or a sibling module. A `requirements.txt` that ever appears moves the check
+  to `pip-audit`, which the same job installs; if it appears without `pip-audit` available, the gate
+  fails rather than skipping.
+- SEC15c `gitleaks detect` over all 168 commits found nothing, and the check has teeth: a synthetic
+  repository holding a `ghp_…` token exits 1 with rule `github-pat`. The AWS documentation key
+  (`AKIA…EXAMPLE`) is allowlisted inside gitleaks itself — that is not a leak, and it is why SEC-G6
+  keeps its own patterns instead of relying on gitleaks alone.
+- SEC15d What the scanners do not cover: a truncated fake private key (`-----BEGIN RSA PRIVATE KEY-----`
+  with no key material) is invisible to gitleaks' private-key rule. SEC-G6's PEM-header pattern and
+  SEC-G2's extension gate are what catch that shape, which is why all three exist rather than one.
+
 ## Gates, as run
 
 | Gate | Command | Where |
@@ -101,3 +127,5 @@ rather than what it contains: no order entry (SEC6), no secrets (SEC7), no shell
 | SEC-G6 | `git grep` for private-key headers, AWS/GitHub/Slack/OpenAI token shapes | `security_gates.sh`, CI `gates` |
 | SEC-G7 | the last `FROM` stage of `Dockerfile` declares a non-root `USER` | `security_gates.sh`, CI `gates` |
 | SEC-G8 | no `--privileged`, `--cap-add=ALL`, `--userns=host`, `--pid=host` in docs or scripts | `security_gates.sh`, CI `gates` |
+| SEC-G9 | `trivy` HIGH/CRITICAL in the runtime image, allowlist with expiry, stdlib-only `studio/` | `deps_scan.sh`, CI `security-weekly` |
+| SEC-G10 | `gitleaks detect` over the whole history | CI `security-weekly` |

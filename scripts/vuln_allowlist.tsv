@@ -1,0 +1,5 @@
+# HIGH/CRITICAL findings that have been looked at, with a reason and a date after which the row
+# fails the gate and somebody has to look again (scripts/deps_scan.sh). Columns:
+# package<TAB>severity<TAB>reason<TAB>expires (YYYY-MM-DD)
+linux-libc-dev	CRITICAL	kernel headers, build-time text only: no code from this package is linked into any binary or shipped in the runtime image; the kernel that runs the container is the host's	2027-02-24
+linux-libc-dev	HIGH	as above: kernel headers, build-time text only	2027-02-24

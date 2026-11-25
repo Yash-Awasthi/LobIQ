@@ -100,6 +100,9 @@ not a stale row.
   outs from the hot path. This is a research and paper-trading repository.
 - **No hand-typed counts.** Numbers in the README and in `docs/results/` come from a command.
 - **One subtask, one commit, one command that proves it.** The commit message ends with the proof.
+- **A scanner needs a decision, not a count.** `scripts/deps_scan.sh` refuses a HIGH or CRITICAL
+  vulnerability that is not in `scripts/vuln_allowlist.tsv`, refuses an allowlist row past its expiry,
+  and refuses a row whose finding has gone. The first scan found 164, all of them kernel headers.
 
 ## Where things are
 
