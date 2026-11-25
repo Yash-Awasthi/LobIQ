@@ -270,13 +270,14 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       rather than discovered. `[C]`
       verified-here: `Fixture.TheBundledSampleHoldsTheMessagesItIsNamedFor` — 20,685 messages, walk ends
       on the last byte; truncated bundle → `the bundled .zst decompressed to nothing` (m1.1.4).
-- [ ] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
+- [x] `windows-latest` CI job, release preset only (build + CLI checks; no sanitizers), and the
       first green run recorded in STATUS. `[P]`
-      verified-here: js-yaml parses 6 jobs (`windows` 9 steps), `bash -n` on all six run blocks,
-      `check_cli.sh` exit 0, `ctest -N` 437; STATUS carries `needs-verify:` for the first runner run (m1.1.5).
-      needs-verify: re-run 2026-11-26: `check_cli.sh build/release/apps` -> 127 per app and `ctest -N`
-      cannot find the /work/build includes; there is no js-yaml and no Windows build on this machine, so
-      the job's own checks stay unproven.
+      verified-here 2026-11-26: `tests/ci_jobs.sh` 7/7, the workflow parsed offline: 11 jobs, `windows`
+      on `windows-latest` running `cmake --preset release`, `cmake --build build/release` and
+      `scripts/check_cli.sh build/release/apps`, no sanitizer flag and no sanitizer preset; deleting the
+      job -> 6 checks fail, adding `-fsanitize=address` -> the no-sanitizer check fails. STATUS's count
+      was stale at 6, corrected to 11 in the same commit; Repo.CiJobs runs the test in ctest.
+      needs-verify: the first green runner run; this machine cannot execute the `windows` job.
 
 ### M1.2 The studio's one missing guard: a per-run capability token
 

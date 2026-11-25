@@ -81,3 +81,7 @@ if(NOT WIN32)
   add_test(NAME Repo.DailyResolve COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/daily_resolve.sh)
   set_tests_properties(Repo.DailyResolve PROPERTIES TIMEOUT 120)
 endif()
+# The CI job list is asserted against STATUS.md, so a job that is dropped or picks up a sanitizer is a
+# red test rather than a review note.
+add_test(NAME Repo.CiJobs COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ci_jobs.sh)
+set_tests_properties(Repo.CiJobs PROPERTIES TIMEOUT 60)
