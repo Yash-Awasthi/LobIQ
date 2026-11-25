@@ -592,8 +592,9 @@ their place; the rest is in "deliberately not now" at the end.
       numbers in every PR), and the D-number rules that stop a contributor adding live order entry
       or a second web surface. `[E]`
       verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; `grep -cE '^- \*\*D(1|13|15|21)\b' CONTRIBUTING.md` -> 4 (D11 is stated in the D13 line).
-- [ ] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
+- [x] Support matrix in README: OS, compiler, CPU features, kernel — enforced by CI rather than
       asserted. `[E]`
+      verified-here: `bash scripts/support_matrix.sh --check` -> rows match ci.yml, exit 0; one matrix row deleted from the README -> exit 1 naming the missing row.
 - [x] Deprecation policy for tools and flags: announce, one minor release, remove. `[E]`
       verified-here: `bash scripts/check_links.sh` -> every relative link resolves, exit 0; docs/DEPRECATION.md states announce, one minor release of overlap, remove.
 

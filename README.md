@@ -125,6 +125,21 @@ lobiq get 2025-12-10                                     # a real day (aria2c ma
 lobiq today                                              # the newest day Nasdaq has, replayed end to end
 ```
 
+### Support matrix
+
+| OS | Compiler | Presets | Where it is checked |
+|---|---|---|---|
+| ubuntu-24.04 | gcc-13 | release, asan, ubsan, tsan | .github/workflows/ci.yml build matrix |
+| ubuntu-24.04 | clang-18 | release, asan, ubsan, tsan | .github/workflows/ci.yml build matrix |
+| ubuntu-24.04 | gcc-14 | release, debug | .github/workflows/ci.yml build matrix |
+| ubuntu-24.04 | clang-20 | release, debug | .github/workflows/ci.yml build matrix |
+| windows-latest | msvc | release | .github/workflows/ci.yml windows job |
+| any | CMake 3.28, C++23 (the floor) | every preset | CMakeLists.txt, README |
+| any | CPU features | not asserted | measured only on one laptop, docs/exec/HW.md (H4) |
+| any | kernel | not asserted | measured only on one laptop, docs/exec/HW.md (H7) |
+
+The first five rows are the CI matrix in .github/workflows/ci.yml; the last three are not asserted by CI.
+
 Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
