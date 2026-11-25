@@ -570,8 +570,9 @@ The full enterprise list (SLOs, incident postmortems, cosign, SBOM, `.deb`/AUR/H
 CHANGELOGs) is process theatre for a repository with one maintainer and no users. These five earn
 their place; the rest is in "deliberately not now" at the end.
 
-- [ ] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
+- [x] File-format semver: book snapshot, tape, session, report. A format change bumps the major and
       ships a migration note, because those files are the repository's real API. `[E]`
+      verified-here: `bash scripts/docs_index.sh --check` -> docs_index: 12 files, every row current, exit 0; `bash scripts/check_links.sh` -> every relative link resolves, exit 0.
 - [x] `docs/RUNBOOK.md`: build fails, clean checkout fails, demo totals drift, perf gate fails,
       sanitizer reports, fuzz crash, container will not start — each with the first diagnostic
       command. `[E]`
