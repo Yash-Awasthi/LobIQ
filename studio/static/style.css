@@ -63,7 +63,7 @@ button { padding: var(--sp-3) var(--sp-6); border-radius: var(--r-2); border: 1p
 button[type=button] { background: none; color: var(--link); }
 button.link { border: 0; background: none; color: var(--link); padding: 0 var(--sp-2); }
 button.danger { color: var(--neg); }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 a { color: var(--link); }
 code { background: var(--code); padding: 1px var(--sp-2); border-radius: var(--r-1); font-size: 12.5px; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
