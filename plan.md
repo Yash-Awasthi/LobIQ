@@ -420,7 +420,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
       floor in README rather than in a commit message. `[F]`
 - [x] One-page ADR on C++26: adopt only what removes code (`std::expected` replacing the emulation,
       contract assertions). `[F]`
-- [ ] Make `pgo-use` the default release path in the container and record the measured gain per
+- [x] Make `pgo-use` the default release path in the container and record the measured gain per
       tool. `[F]`
 - [ ] `lld` or `mold` in the dev container when present, with the link-time delta recorded. `[F]`
 
@@ -1253,3 +1253,11 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   compilers, which today means none | finding: the plan's "std::expected replaces the emulation" half
   has nothing to replace — the tree calls it nowhere, hot paths return `bool` plus an out-parameter, and
   the 70 `throw` sites are I/O, config and size limits | next: m3.1.3
+- 2026-11-24 m3.1.3 [x] `scripts/pgo_gain.sh`: three builds (`release`, `native` + LTO, `pgo-use`), five
+  samples of ten runs per tool, median, spread printed; ten concatenated synthetic days (3.76 M messages)
+  | result: at one- and two-second runtimes the profile buys nothing — book_replay +4.1 %, book_study
+  +2.7 %, itch_study +9.4 %, itch_backtest -2.0 %, checkpoint -0.7 % against the native build it
+  contains, with 3-24 % spread; 71 `.gcda` files and a pgo-use binary that differs from the native one,
+  so the profile was used rather than missing | decision: `release` stays the container default; the
+  presets stay and `docs/results/pgo-gain.tsv` records the numbers, `--check` in the weekly perf workflow
+  so a compiler upgrade that makes PGO pay shows up | next: m3.1.4

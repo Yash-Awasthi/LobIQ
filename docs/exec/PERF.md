@@ -141,3 +141,31 @@ mostly cancels), the minimum of three builds, and a 3 % floor below which the no
 unchanged tree. That passes on an unchanged tree and fails when the recorded shares are scaled to 60 %.
 The baseline it was measured against is `docs/results/build-time.tsv`; CI measures the base branch
 rather than trusting a file, because compile time is a property of the machine as much as of the code.
+
+## Profile-guided optimisation: measured, and not adopted (2026-11-25)
+
+`scripts/pgo.sh` has run a `pgo-gen` → train → `pgo-use` build end to end for a long time, and the plan
+asked for `pgo-use` to become the default release path once the gain was recorded. The gain, measured
+per tool on ten concatenated synthetic days (3.76 M messages) with five samples of ten runs each, is
+nothing — and on the two longest-running tools the profiled build is slower:
+
+| tool | release | native + LTO | pgo-use | pgo vs native | release spread |
+|---|---|---|---|---|---|
+| book_replay tick | 2799 ms | 2773 ms | 2888 ms | +4.1 % | 13 % |
+| book_study replay-sym | 4792 ms | 4855 ms | 4985 ms | +2.7 % | 12 % |
+| itch_backtest | 499 ms | 506 ms | 496 ms | -2.0 % | 3 % |
+| itch_study | 3825 ms | 3795 ms | 4151 ms | +9.4 % | 11 % |
+| checkpoint | 2286 ms | 2222 ms | 2207 ms | -0.7 % | 24 % |
+
+Three builds are measured because "PGO" and "-march=native plus LTO" are two changes: `release` is
+portable, `native` adds the flags, `pgo-use` adds a profile recorded by a training run of the same
+tools on the same store (71 `.gcda` files, and the resulting binary is not byte-identical to the native
+one, so the profile was used). The pgo-use column is the one the plan asked about, and it does not beat
+the native build it contains on any tool outside the noise of its own measurement.
+
+So the container keeps `release` as its default path. The presets stay, `docs/results/pgo-gain.tsv`
+records the numbers with their spread, and `scripts/pgo_gain.sh --check` runs in the weekly performance
+workflow: if a compiler upgrade makes the profile pay, the record is where it will show. The honest
+summary is that these workloads are I/O- and memory-bound enough that better branch layout buys
+nothing measurable, and a 4 % slower binary shipped as the default would be a loss dressed as an
+optimisation.
