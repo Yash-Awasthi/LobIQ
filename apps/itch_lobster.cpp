@@ -23,6 +23,7 @@
 #include "days.hpp"
 #include "feed/itch.hpp"
 #include "core/error.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -65,6 +66,8 @@ std::uint64_t write_symbol(const std::filesystem::path& dir, std::uint16_t loc, 
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_lobster <store> <SYMBOL,SYMBOL,...> <out-dir> [--levels N] [--from HH:MM]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--from", "--levels"}, usage)) return 2;
     int levels = 10;
     std::uint64_t start = (9 * 60 + 30) * kNsPerMin;
     std::vector<const char*> pos;

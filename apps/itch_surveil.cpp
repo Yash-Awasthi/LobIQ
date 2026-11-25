@@ -16,6 +16,7 @@
 #include "core/parallel.hpp"
 #include "data/store.hpp"
 #include "surveil/surveil.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -40,6 +41,8 @@ struct Result {
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_surveil <store> [--top N] [SYMBOL,...]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--top"}, usage)) return 2;
     std::size_t top = 20;
     std::vector<const char*> pos;
     for (int i = 1; i < argc; ++i) {

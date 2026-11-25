@@ -51,9 +51,12 @@ struct Job {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc < 4) return std::fprintf(stderr, "%s\n", kUsage), 2;
-    if (!app::known_options(argc, argv, {"--points", "--report", "--index", "--budget", "--fees", "--target-bp", "--sizes"}, kUsage))
+    // The option check comes before the arity check: with one bad flag the useful message is the flag.
+    if (!lobiq::app::known_options(argc, argv,
+                                   {"--points", "--report", "--index", "--budget", "--fees", "--target-bp", "--sizes"},
+                                   kUsage))
         return 2;
+    if (argc < 4) return std::fprintf(stderr, "%s\n", kUsage), 2;
     if (!app::is_dir(argv[1], kUsage)) return 2;
 
     const std::string strategy = argv[3];

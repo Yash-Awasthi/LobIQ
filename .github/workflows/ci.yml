@@ -85,6 +85,9 @@ jobs:
       - if: matrix.preset == 'release'
         run: scripts/check_cli.sh build/release/apps
       - if: matrix.preset == 'release'
+        name: every tool has one main and names the argument it refused
+        run: scripts/apps_shape.sh build/release/apps
+      - if: matrix.preset == 'release'
         name: the ledger still reproduces its synthetic-day claims
         run: LOBIQ_BIN=build/release/apps scripts/findings.sh --check
       - if: matrix.preset == 'release'
@@ -349,6 +352,9 @@ jobs:
       - name: every app refuses bad arguments
         shell: bash
         run: scripts/check_cli.sh build/release/apps
+      - name: every tool has one main and names the argument it refused
+        shell: bash
+        run: scripts/apps_shape.sh build/release/apps
       - name: the ledger still reproduces its synthetic-day claims
         shell: bash
         env:

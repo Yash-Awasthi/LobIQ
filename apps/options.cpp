@@ -24,6 +24,7 @@
 #include "options/monte_carlo.hpp"
 #include "options/svi.hpp"
 #include "strategy/microstructure.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -179,6 +180,9 @@ int surface(int argc, char** argv) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: options price call|put S K T r q sigma";
+    if (!lobiq::app::known_options(argc, argv, {"--greeks", "--rate"}, usage)) return 2;
     if (argc >= 2 && std::string(argv[1]) == "price") return price(argc, argv);
     if (argc >= 2 && std::string(argv[1]) == "surface") return surface(argc, argv);
     std::fprintf(stderr, "%s\n", kUsage);

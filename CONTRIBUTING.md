@@ -117,6 +117,30 @@ not a stale row.
   update path does not throw at all: it returns false, and `tests/no_throw_test.cpp` is compiled with
   `-fno-exceptions`, so a `throw` that creeps into the loop fails the build instead of the run (D34, D35).
 
+## The shape of a tool under apps/
+
+Thirty-two tools share one shape, and `scripts/apps_shape.sh` reads the source and runs the binaries to
+check it:
+
+- **One tool, one file, one `int main`.** No second entry point, no library code parked in `apps/` that a
+  test has to link — that goes in `src/`.
+- **Arguments through `apps/args.hpp`.** `app::known_options(argc, argv, {"--top", "--json"}, usage)`
+  refuses an unknown option *by name* (a leading `-` is an option only if it is in the list, and `-43` is a
+  value, because `--target-bp -43` has to mean what it says); `app::is_dir(arg, usage)` refuses a missing
+  input directory. A tool with no options passes an empty list, which is how `--bogus-flag` gets refused
+  instead of being read as a positional argument.
+- **Exit codes mean one thing.** 0 success, 1 the run failed for a data or environment reason, 2 the
+  arguments were wrong. Nothing returns 3, and nothing aborts: a missing directory is a 2 with a message,
+  not an uncaught `std::filesystem::filesystem_error`.
+- **A bad argument says what is wrong.** `unknown option --bogus-flag` or `not a directory: /tmp/x`, on
+  stderr, then the usage line. The usage line alone does not tell the reader which argument was refused.
+- **A backtest-shaped tool takes its run spec from `apps/backtest_cli.hpp`**, so `--sweep`, `--report`,
+  `key=value` strategy arguments and the report directory mean the same thing in every tool that has them.
+
+The normalisation of 2026-11-25 brought the eighteen tools that had rolled their own loop onto
+`known_options`, and it found two tools that aborted on a missing store (`book_replay`, `transcode`) and one
+that reported it as a run failure (`itch_backtest`); all three now exit 2.
+
 ## Where things are
 
 `plan.md` is the plan and the journal; `STATUS.md` is the current state; `docs/METHODS.md` has every

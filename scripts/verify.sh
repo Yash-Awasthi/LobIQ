@@ -80,6 +80,8 @@ fi
 stage "build" cmake --build "$build"
 stage "suite" ctest --test-dir "$build" --output-on-failure
 stage "cli-arguments" scripts/check_cli.sh "$apps"
+# The shape of a tool: one main, exit codes 0/1/2, and a bad argument that names what is wrong.
+stage "apps-shape" scripts/apps_shape.sh "$apps"
 stage "security-gates" scripts/security_gates.sh
 # The scanners need network and ~10 minutes of database download; skip them here and say so, rather
 # than pretend the local gate covered the supply chain (CI runs them weekly in security-weekly.yml).

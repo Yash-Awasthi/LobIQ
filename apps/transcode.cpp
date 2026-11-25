@@ -12,10 +12,14 @@
 
 #include "data/store.hpp"
 #include "core/parallel.hpp"
+#include "args.hpp"
 
 namespace fs = std::filesystem;
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: transcode <src-store> <dst-store> [--codec lz4|zstd]";
+    if (!lobiq::app::known_options(argc, argv, {"--codec"}, usage)) return 2;
     using lobiq::data::Codec;
     Codec codec = Codec::Lz4;
     std::vector<const char*> args;
@@ -34,6 +38,7 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "usage: transcode <src-store> <dst-store> [--codec lz4|zstd]\n");
         return 2;
     }
+    if (!lobiq::app::is_dir(args[0], "usage: transcode <src-store> <dst-store> [--codec lz4|zstd]")) return 2;
     const fs::path src = args[0], dst = args[1];
     fs::create_directories(dst);
     if (!fs::is_empty(dst)) {

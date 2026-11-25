@@ -15,6 +15,7 @@
 #include "core/parallel.hpp"
 #include "data/store.hpp"
 #include "surveil/best_ex.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -32,6 +33,8 @@ void row(const char* label, const surveil::ExecBucket& b) {
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_bestex <store> [SYMBOL,...] [--top N]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--top"}, usage)) return 2;
     std::size_t top = 25;
     std::vector<const char*> pos;
     for (int i = 1; i < argc; ++i) {

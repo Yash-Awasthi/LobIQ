@@ -20,6 +20,7 @@
 #include "strategy/microstructure.hpp"
 #include "strategy/realism.hpp"
 #include "core/error.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -143,6 +144,9 @@ Stats collect(const std::filesystem::path& dir, const std::string& sym) {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: itch_realism <store-A> <SYMBOL-A> <store-B> <SYMBOL-B>";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc != 5) return std::fprintf(stderr, "usage: itch_realism <store-A> <SYMBOL-A> <store-B> <SYMBOL-B>\n"), 2;
     const std::filesystem::path da = argv[1], db = argv[3];
     if (!std::filesystem::is_directory(da) || !std::filesystem::is_directory(db))

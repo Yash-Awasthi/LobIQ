@@ -22,6 +22,7 @@
 #include "feed/itch.hpp"
 #include "core/parallel.hpp"
 #include "core/error.hpp"
+#include "args.hpp"
 
 using namespace lobiq;
 using lobiq::app::configure;
@@ -159,7 +160,13 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage_line = "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]";
+    if (!lobiq::app::known_options(argc, argv, {"--fills", "--index", "--minutes", "--report", "--sweep"}, usage_line)) return 2;
     if (argc < 4) return usage();
+    // A store that is not there is an argument error (2), not a run that failed (1).
+    if (!lobiq::app::is_dir(argv[1], "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy>"))
+        return 2;
     const std::string strategy = argv[3];
     backtest::Params p;
     std::string fills_path, minutes_path, report_dir;

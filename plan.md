@@ -438,7 +438,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
       responsibility (header-only project, so no ABI constraint). `[F]`
 - [x] One error type per layer, no exceptions on hot paths, with a test asserting no throw path is
       reachable from the book update. `[F]`
-- [ ] Normalise `apps/`: one tool, one `main`, shared `args.hpp` and `backtest_cli.hpp`; document the
+- [x] Normalise `apps/`: one tool, one `main`, shared `args.hpp` and `backtest_cli.hpp`; document the
       pattern in CONTRIBUTING. `[F]`
 - [x] Delete code with no test and no app reference (see M1.6). `[F]`
 
@@ -1325,3 +1325,16 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   it is the allocator's own, D34) — that scan is what found the three strategy files the first pass missed
   | D35 in DECISIONS.md; CONTRIBUTING rule added | ctest 447 cases, Repo.Facts the only failure (copy
   outside git)
+- 2026-11-25 m3.3.3 [x] `apps/` normalised onto one shape and the shape written down: 32 tools, one `int
+  main` each (checked by reading the files), exit codes only 0/1/2, and a bad argument that exits 2 and
+  *names* the problem (`unknown option --bogus-flag`, `not a directory: /tmp/x`) instead of printing the
+  usage line and leaving the reader to guess which argument was wrong; `scripts/apps_shape.sh` reads the
+  sources for the first two and runs every binary for the last two | 18 tools that had rolled their own
+  `--flag` loop now call `app::known_options` with their option list (extracted from each tool's own usage
+  text and its `strcmp` literals), `apps/args.hpp` is the only place that logic lives, and the gate found
+  three tools that broke the contract: `book_replay` and `transcode` died with an uncaught
+  `std::filesystem::filesystem_error` on a missing store (now exit 2), `itch_backtest` reported it as a
+  failed run (exit 1, now 2) | `apps_shape.sh` -> '32 tools, one main each, exit 2 and a named problem on
+  bad arguments'; `check_cli.sh` -> 'all apps refuse bad arguments'; ctest 447 cases, Repo.Facts the only
+  failure | verify.sh stage `apps-shape`, ci.yml steps in the build matrix and the windows job, CONTRIBUTING
+  section "The shape of a tool under apps/"

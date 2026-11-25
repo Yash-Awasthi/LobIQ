@@ -20,6 +20,7 @@
 #include "data/store.hpp"
 #include "feed/itch.hpp"
 #include "core/parallel.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -154,10 +155,14 @@ Result replay(const std::filesystem::path& dir, std::uint16_t locate, std::uint6
 }  // namespace
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: book_replay <store-dir> <book> [locate ...]";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc < 3) {
         std::fprintf(stderr, "usage: book_replay <store-dir> <book> [locate ...]\n");
         return 2;
     }
+    if (!lobiq::app::is_dir(argv[1], "usage: book_replay <store-dir> <book> [locate ...]")) return 2;
     const std::filesystem::path dir = argv[1];
     const std::string_view kind = argv[2];
     const char* ce = std::getenv("CHECK_EVERY");

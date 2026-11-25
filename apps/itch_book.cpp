@@ -17,6 +17,7 @@
 #include "data/checkpoint.hpp"
 #include "data/store.hpp"
 #include "feed/itch.hpp"
+#include "args.hpp"
 
 namespace {
 
@@ -48,6 +49,8 @@ void print_side(const book::TickBook& b, book::Side side, int levels) {
 
 int main(int argc, char** argv) {
     constexpr const char* usage = "usage: itch_book <store> <symbol> <HH:MM:SS[.fraction]> [levels] [--no-checkpoint]";
+// An unknown option is refused by name; a negative number is a value, not an option.
+if (!lobiq::app::known_options(argc, argv, {"--no-checkpoint"}, usage)) return 2;
     bool use_checkpoints = true;
     std::vector<const char*> pos;
     for (int i = 1; i < argc; ++i) {

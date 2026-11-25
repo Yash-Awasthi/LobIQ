@@ -9,8 +9,12 @@
 
 #include "feed/itch.hpp"
 #include "sources/random_flow.hpp"
+#include "args.hpp"
 
 int main(int argc, char** argv) {
+    // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
+    constexpr const char* usage = "usage: gen_fixture <seed> <symbols> <messages> <out.zst>";
+    if (!lobiq::app::known_options(argc, argv, {}, usage)) return 2;
     if (argc != 5) {
         std::fprintf(stderr, "usage: gen_fixture <seed> <symbols> <messages> <out.zst>\n");
         return 2;
