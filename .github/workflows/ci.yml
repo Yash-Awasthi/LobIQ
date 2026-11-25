@@ -190,6 +190,29 @@ jobs:
           sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
       - run: scripts/reproduce.sh --check
 
+  tidy:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # clang-tidy on the units that compile something this PR touched; the whole tree is weekly
+    # (tidy-weekly.yml). A file may not gain findings and a new file starts at zero — a budget, because
+    # the first full run found 384 of them.
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-tidy-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-tidy-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: sudo apt-get install -y clang-tidy
+      - run: scripts/tidy.sh --changed "origin/${{ github.base_ref }}" --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   warnings:
     runs-on: ubuntu-24.04
     timeout-minutes: 45

@@ -146,7 +146,8 @@ StoreWriter::StoreWriter(std::filesystem::path dir, std::size_t budget_bytes,
 StoreWriter::~StoreWriter() {
     try {
         finish();
-    } catch (...) {
+    } catch (...) {  // NOLINT(bugprone-empty-catch) -- a destructor cannot throw, and finish() has
+        // already reported the failure through the stream state the caller checks.
     }
 }
 
@@ -230,7 +231,7 @@ bool SymbolReader::next(Record& out) {
     return true;
 }
 
-MergedReader::MergedReader(const std::filesystem::path& dir, std::vector<std::uint16_t> locates,
+MergedReader::MergedReader(const std::filesystem::path& dir, const std::vector<std::uint16_t>& locates,
                            std::size_t ahead, unsigned threads)
     : ahead_(ahead ? ahead : 1), slots_(kWindow), bits_(kWindow / 64, 0), word_(kWindow / 64) {
     for (std::uint16_t loc : locates) {

@@ -111,7 +111,7 @@ class SymbolReader {
 // a bounded in-order FIFO. Records merge a kWindow of sequence numbers at a time via a bitmap scan.
 class MergedReader {
    public:
-    MergedReader(const std::filesystem::path& dir, std::vector<std::uint16_t> locates,
+    MergedReader(const std::filesystem::path& dir, const std::vector<std::uint16_t>& locates,
                  std::size_t ahead = 16, unsigned threads = 1);
     ~MergedReader();
     MergedReader(const MergedReader&) = delete;

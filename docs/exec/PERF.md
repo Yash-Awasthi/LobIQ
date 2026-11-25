@@ -7,6 +7,9 @@ Machine and conditions: HW.md. Each entry: id, what, before -> after, command or
 Five measurement commands compare against a threshold; two publish and do not compare. The
 distinction is the point: a retired-instruction count reproduces to 1e-5, a wall clock on a shared box
 does not reproduce to 1e-1, and a threshold on the second one fails for reasons nobody can act on.
+Three more gates compare a budget rather than a number: how many warnings, how many clang-tidy
+findings, and how much of the compile each tool is. Their thresholds come from the spread measured on
+this box, not from a round figure.
 
 | Gate | Measures | Threshold | Runs | Where | Cost |
 |---|---|---|---|---|---|
@@ -15,6 +18,9 @@ does not reproduce to 1e-1, and a threshold on the second one fails for reasons 
 | `scripts/bench_gate.sh --noise` | the same ten rows, five runs each | interquartile range ≤ 2 % of the median | weekly (`perf-weekly.yml`), `make noise` | 30 min |
 | `docs/results/gate.md` ns/event | wall clock per event, median of N runs | **not gated** — published with the machine that produced it | with every `--write` | included above |
 | `scripts/bench_max.sh` | peak throughput, turbo on | **not gated** — power and thermal limited | bare metal, by hand | an hour |
+| `scripts/warnings.sh --check` | warnings per file under `-Wconversion -Wsign-conversion -Wshadow` | a file may not gain, a new file starts at 0 | every PR (`warnings`) | 4 min, full build |
+| `scripts/tidy.sh --check` | clang-tidy findings per file | a file may not gain, a new file starts at 0 | every PR on changed units (`tidy`), weekly on all 34 | 1 min changed, 4 min all |
+| `scripts/build_time.sh --check` | each tool's share of the whole compile | +15 % share, tools below 3 % printed only | weekly (`perf-weekly.yml`) | 4 builds |
 
 Measured here (container on WSL2, GCC 13.3, one thread, 2026-11-24):
 

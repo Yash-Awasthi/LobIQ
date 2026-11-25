@@ -84,6 +84,12 @@ timing the build, and compares each tool's share of the whole compile against th
 absolute seconds on a shared machine move by a factor of two between two builds of the same tree. The
 numbers and the noise that shaped the thresholds are in `docs/exec/PERF.md`.
 
+clang-tidy works the same way: `scripts/tidy.sh --changed` for a pull request, `--all` weekly, against
+`scripts/tidy_baseline.tsv` (382 findings in 53 files at the last measurement, mostly
+bugprone-narrowing-conversions in the book and performance-enum-size in the apps). A finding in a
+template or an inline header is counted against the header, not against the unit that compiled it,
+because that is the file somebody has to change.
+
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
 (`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,
 not a stale row.
