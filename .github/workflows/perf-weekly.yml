@@ -83,3 +83,45 @@ jobs:
           ( cd ../base && scripts/build_time.sh build/bt --runs 2 --write "$GITHUB_WORKSPACE/base.tsv" )
       - name: no tool more than 15 % above the base's share of the build
         run: scripts/build_time.sh build/bt --runs 2 --check base.tsv | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Two independent books, one tape: the std::map reference and the tick book the tools use, over every
+  # symbol of a stored day and every field book_replay prints (not only the BBO hash — a hash agrees
+  # while `crossed` or `errors` could disagree, and the first question is always which field).
+  #
+  # The real day comes from the data cache the daily job fills; when the cache is empty (a fresh
+  # repository, a cleared cache) the job runs the same comparison on a synthetic day and says so in the
+  # summary rather than passing silently. A green tick that did not test what its name says is the
+  # failure mode this job exists to avoid.
+  books-differential:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: vcpkg-${{ runner.os }}-books-${{ hashFiles('vcpkg.json') }}
+          restore-keys: vcpkg-${{ runner.os }}-books-
+      - uses: actions/cache@v6
+        with:
+          path: ~/data
+          key: lobiq-data-${{ github.run_id }}
+          restore-keys: lobiq-data-
+      - run: |
+          echo "VCPKG_ROOT=$VCPKG_INSTALLATION_ROOT" >> "$GITHUB_ENV"
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" fetch origin master
+          sudo git -C "$VCPKG_INSTALLATION_ROOT" checkout -qf "$(jq -r '.["builtin-baseline"]' vcpkg.json)"
+      - run: cmake --preset release && cmake --build build/release --target book_replay ingest gen_day
+      - name: every symbol of a stored day, or a synthetic day when the cache is empty
+        run: |
+          store=$(ls -d ~/data/store-* 2>/dev/null | head -1 || true)
+          if [ -z "$store" ]; then
+            echo "no stored day in the cache: comparing the two books on a synthetic day instead" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+            build/release/apps/gen_day 7 390 > "$RUNNER_TEMP/day.bin"
+            build/release/apps/ingest "$RUNNER_TEMP/store" < "$RUNNER_TEMP/day.bin"
+            store=$RUNNER_TEMP/store
+          else
+            echo "stored day: $store" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          CHECK_EVERY=1000 scripts/diff_books.sh "$store" | tee -a "$GITHUB_STEP_SUMMARY"

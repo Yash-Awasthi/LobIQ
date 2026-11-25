@@ -371,7 +371,7 @@ on Arch. Conformance bugs surface on the second compiler, not on the first.
 - [x] Property tests with the RapidCheck already in `vcpkg.json`: price/qty/Usd arithmetic never
       overflows or rounds, the OMS state machine never reaches an illegal state, and book invariants
       hold under any message permutation. `[P]`
-- [ ] Differential test map-book vs tick-book over every symbol of a real day, weekly. `[P]`
+- [x] Differential test map-book vs tick-book over every symbol of a real day, weekly. `[P]`
 - [x] Flake detection: ten runs of the suite, and a test whose result changes is a failure. `[P]`
 
 ### M2.3 Reproducibility
@@ -1207,3 +1207,11 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   → exit 1; the record dated 2025-01-01 → exit 1 | defect: the first version read the dependencies with
   sed and reported the baseline hash as one, so the list is parsed as JSON now | next: M2.2 differential
   test, then the M3 items
+- 2026-11-24 m2.2.4 [x] `scripts/diff_books.sh STORE [--sample N]`: both books over every symbol, every
+  field `book_replay` prints (15 columns, not only the BBO hash), with the differing field named; weekly
+  job on a stored day from the data cache and on a synthetic day when the cache is empty, saying which
+  | proof: five synthetic 390-minute days at `CHECK_EVERY=1` → 0 differences in 150 comparisons each;
+  the check has teeth — one extra share on `MapBook::bbo()`'s bid quantity → `bbo_hash map 19efb9fa… vs
+  tick de54a82e…`, exit 1, and exit 0 after the restore | needs-verify: the real-day run (a Nasdaq day
+  is 11.5 GB, which this container has no room to ingest); the job runs it in CI from the daily cache |
+  next: M3 items
