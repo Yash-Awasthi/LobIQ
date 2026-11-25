@@ -448,7 +448,10 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 - [x] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
 - [x] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
       it silently. `[F]`
-- [ ] One generated diagram per subsystem (book, OMS, SimVenue, studio) from source-level structure. `[F]`
+- [x] One generated diagram per subsystem (book, OMS, SimVenue, studio) from source-level structure. `[F]`
+      verified-here: `scripts/diagrams.sh --check` → `diagrams: 4 diagrams, every file current`; a byte
+      added to a generated SVG and a struct added to `src/book/types.hpp` each → `stale: docs/diagrams/*.svg`,
+      exit 1.
 
 ### M3.5 Developer loop
 
