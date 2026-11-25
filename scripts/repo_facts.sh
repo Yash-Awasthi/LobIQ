@@ -29,6 +29,14 @@ while [ $# -gt 0 ]; do
 done
 cd "$root" || exit 2
 
+# The counts are counted over `git ls-files`, so outside a checkout there is nothing to check them
+# against. 77 is ctest's "not run" code, and the test sets SKIP_RETURN_CODE to it, so an exported tree
+# says why instead of reporting a failure it cannot investigate.
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+    echo "repo_facts: this tree is not a git checkout, so the advertised counts have no oracle here" >&2
+    exit 77
+fi
+
 if [ -z "$build" ]; then
     for c in "${LOBIQ_BUILD:-}" build/release build/native build/debug; do
         [ -n "$c" ] && [ -f "$c/CTestTestfile.cmake" ] && { build=$c; break; }

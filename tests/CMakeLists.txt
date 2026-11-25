@@ -72,4 +72,6 @@ set_tests_properties(Repo.LineEndings PROPERTIES TIMEOUT 60)
 # The same argument for counts: README and STATUS carry a block that scripts/repo_facts.sh writes, and
 # this is what makes a hand-edited number a red test rather than a review note.
 add_test(NAME Repo.Facts COMMAND ${PROJECT_SOURCE_DIR}/scripts/repo_facts.sh --build ${CMAKE_BINARY_DIR} --check)
-set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120)
+# 77 is `not a git checkout`: the facts are counted over `git ls-files` and an exported tree cannot check
+# them, which is a skip rather than a failure.
+set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
