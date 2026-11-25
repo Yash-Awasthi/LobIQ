@@ -479,8 +479,9 @@ need §8 first.
 
 - [x] Cross-day aggregation: one command over every stored day, emitting n, mean and interval. `[W]`
       verified-here: `bash scripts/cross_day.sh --data out/lfsrc/data` → 2 days, 375565 and 374618 messages, `| messages/day | 2 | 375092 | [374618, 375565] |`; `lobiq crossday` delegates, a bad argument exits 2.
-- [ ] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
+- [x] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
       command. `[W]`
+      verified-here: `bash scripts/manifest.sh --write` → 10 files, 9499636 bytes, dates 2025-01-07..2025-01-08; clean `--check` → `10 files over 2 days match`; a byte appended to one file and an extra file → `1` and `2 problem(s)`, exit 1; `lobiq manifest` delegates.
 - [ ] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
       multi-day claims. `[W]`
 
