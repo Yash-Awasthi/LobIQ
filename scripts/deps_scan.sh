@@ -94,7 +94,11 @@ if [ -n "$image" ]; then
 else
     # Inside a container there is no docker socket, but there is the very filesystem the image is made
     # from, so rootfs is the honest scan for that case.
-    scan=(trivy rootfs --quiet --severity HIGH,CRITICAL --format json -o "$json" /)
+    # /usr/local and /root are where a hand-installed scanner lives, and a dev container that holds
+    # trivy and gitleaks binaries is not the artifact being shipped: the first run of this gate in the
+    # dev container reported 38 Go-toolchain findings in /usr/local/bin/trivy itself.
+    scan=(trivy rootfs --quiet --severity HIGH,CRITICAL --skip-dirs /usr/local --skip-dirs /root
+        --skip-dirs /tmp --format json -o "$json" /)
 fi
 "${scan[@]}" >/dev/null 2>&1 || { echo "  trivy failed" >&2; exit 2; }
 

@@ -1227,3 +1227,8 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   appears in a script that exists (`verify.sh --list`, `bench_gate.sh --noise`, `check_links.sh`,
   `test_studio.py`), and `scripts/check_links.sh` resolves the file's own links | next: Phase 6 support
   matrix
+- 2026-11-24 m2.5.3 [defect] the supply-chain stage in `scripts/verify.sh` scanned the dev container's
+  whole root filesystem, and the dev container holds the scanners: 38 Go-toolchain findings inside
+  `/usr/local/bin/trivy` itself, none of them in the artifact. Rootfs mode now skips `/usr/local`,
+  `/root` and `/tmp`, with that reason in the script, and the count is back to the 164 kernel-header
+  findings that have an allowlist row. A gate that scans its own scanner is measuring the wrong image.
