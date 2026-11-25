@@ -79,6 +79,11 @@ files at the last measurement, mostly sign conversions in the tick book and the 
 file starts at zero; `scripts/warnings.sh --check` enforces that in CI, so the pile cannot grow while
 nobody is looking at it.
 
+Compile time per tool comes from the same idea: `scripts/build_time.sh` reads ninja's log rather than
+timing the build, and compares each tool's share of the whole compile against the base branch, because
+absolute seconds on a shared machine move by a factor of two between two builds of the same tree. The
+numbers and the noise that shaped the thresholds are in `docs/exec/PERF.md`.
+
 If a change moves a number that `docs/results/findings.md` asserts, update the ledger
 (`docs/results/findings.tsv`) in the same commit — a claim whose command no longer prints it is a bug,
 not a stale row.

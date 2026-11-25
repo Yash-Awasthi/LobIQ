@@ -112,3 +112,26 @@ the framing and the happy path, and the states need a peer that misbehaves. `dat
 and its uncovered lines are the corrupt-input branches: a truncated lz4 frame, a session file whose
 last line is half written, a store index naming a day that is not there. Raising either means writing
 those peers and fixtures, not adding assertions to code that is already exercised.
+
+## Compile time (2026-11-24)
+
+`scripts/build_time.sh` reads ninja's own log, so the number is what the build did rather than what a
+timer wrapped around it: per tool, the sum of its translation units plus its link. The whole release
+build is 32 tools and 97–166 s wall on the 20-core dev container; two tools carry a third of it,
+because they link the strategy library and every feature it pulls in.
+
+| tool | s | share of the build |
+|---|---|---|
+| itch_backtest | 193.1 | 24.7 % |
+| itch_latency | 186.5 | 23.8 % |
+| pm_live | 51.4 | 6.6 % |
+| pm_exec | 50.4 | 6.4 % |
+| pm_arb | 26.0 | 3.3 % |
+
+The absolute seconds are not a gate and could not be one: two clean builds of the same tree, back to
+back in the same container, came out 98 s and 166 s, and a small tool's share moved 60 % between them.
+So the check uses each tool's share of the whole compile (a busy machine moves every tool, so the share
+mostly cancels), the minimum of three builds, and a 3 % floor below which the noise was 17–21 % for an
+unchanged tree. That passes on an unchanged tree and fails when the recorded shares are scaled to 60 %.
+The baseline it was measured against is `docs/results/build-time.tsv`; CI measures the base branch
+rather than trusting a file, because compile time is a property of the machine as much as of the code.
