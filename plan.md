@@ -248,10 +248,13 @@ defect, not a convenience, and it costs every Windows contributor an hour before
       verified-here: `git ls-files --eol` → 333 `i/lf w/lf`, 6 `i/-text` (the declared binaries), 0 CR
       bytes in scripts/lobiq, daily.sh, findings.sh, gate.tsv; fresh clone on Linux and a
       `core.autocrlf=true` Windows clone both show `i/lf w/lf` for all 333 text files (m1.1.1).
-- [ ] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
+- [x] Test harness reports `\r` in a script by name ("CRLF checkout; see CONTRIBUTING"), not as nine
       opaque `bash\r` failures. `[C]`
       verified-here: one CR injected into `scripts/lobiq` → `CRLF checkout: 1 file(s) … scripts/lobiq`,
       exit 1; clean tree → `-- line endings: 0 offenders` in 0.34 s; `Repo.LineEndings` 1.3 s (m1.1.2).
+      re-verified 2026-11-26: `cmake -DSRC=<HEAD archive> -P cmake/check_line_endings.cmake` ->
+      `-- line endings: 0 offenders` exit 0; one CR injected into `scripts/lobiq` -> `CRLF checkout: 1
+      file(s)` then `scripts/lobiq`, exit 1, naming the file and the CONTRIBUTING section.
 - [x] TSV readers strip `\r`, with a CRLF fixture that must parse identically. `[C]`
       verified-here: `Text.*` 4/4 (`tests/text_test.cpp`); CRLF `findings.tsv` → `--print` byte-identical
       and `--check` 7 ok 0 failed, and 3 ok 4 failed once the strip is removed (m1.1.3).
