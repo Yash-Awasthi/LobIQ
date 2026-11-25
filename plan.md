@@ -427,7 +427,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 ### M3.2 Build speed
 
 - [x] `ccache` in CI and in the container; publish cold and warm build times. `[F]`
-- [ ] Split the test binary per area (`core`, `book`, `exec`, `pm`, `research`) so a change rebuilds
+- [x] Split the test binary per area (`core`, `book`, `exec`, `pm`, `research`) so a change rebuilds
       only its own. `[F]`
 - [ ] `-ftime-trace` on the five slowest translation units, then remove the worst include chains
       with a measured before/after. `[F]`
@@ -1272,3 +1272,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   the build); `scripts/ccache_times.sh` measures cold and warm | measured: cold 178 s with 350 misses,
   warm 2 s with 128 hits and 0 misses (100 %) on 20 cores | record: `docs/results/ccache.tsv`, `--check`
   for staleness | next: m3.2.2
+- 2026-11-24 m3.2.2 [x] measured twice, kept once. Kept: `strategies/*.cpp` and `strategies/pm/*.cpp` are
+  an OBJECT library (`lobiq_strategies`, `lobiq_quoters`) instead of being compiled into every target
+  that registers a strategy — 167 ninja edges → 153 and the ten strategy files compiled 10 times instead
+  of 30. OBJECT and not STATIC because strategies register from a static initialiser: the first attempt
+  was STATIC and three `Registry.*` tests segfaulted on an empty registry. Not kept: splitting the test
+  binary into five areas, which was built and passed all 441 cases but made incremental builds slower —
+  touching `src/pm/session.hpp` cost 10 steps with one binary and 11 with five, `src/exec/oms.hpp` 17 and
+  19, because the headers are cross-cutting and the four extra links are not free | also found:
+  `scripts/build_time.sh` was measuring ccache hits (104 s → 1 s for a "clean" build), so it now exports
+  `CCACHE_DISABLE=1`; with that fixed the shares are 24.6 % / 24.3 %, inside the 3 % floor of the
+  recorded 24.7 % / 23.8 % | next: m3.2.3

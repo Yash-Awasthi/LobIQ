@@ -187,3 +187,27 @@ objects are copied, nothing is compiled). The CI build matrix installs ccache, c
 on the compiler and the sources, and configures with `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache`; a pull
 request that touches one header reuses every translation unit it did not change. The dev image has
 ccache in it for the same reason, and `docs/results/ccache.tsv` is the record.
+
+## The strategy archive, and why the test suite is still one binary (2026-11-25)
+
+Two changes were tried together and only one survived measurement.
+
+The survivor: the ten files under `strategies/` (and the quoter files under `strategies/pm/`) are now an
+OBJECT library, `lobiq_strategies`, instead of being compiled into every target that registers a
+strategy. The tree went from 167 ninja edges to 153, and the strategy files are compiled 10 times
+instead of 30 — `itch_backtest`, `itch_latency` and the test binary each used to build their own copy of
+the same code. OBJECT rather than STATIC on purpose: strategies register themselves from a static
+initialiser, and a static archive drops every object nobody references, which at link time is every
+strategy. The first attempt was STATIC and three `Registry.*` tests segfaulted on an empty registry.
+
+The casualty: splitting the test binary into five (`core`, `book`, `exec`, `pm`, `research`) so a change
+rebuilds only its own area. It was built, it kept all 441 case names, and it passed — and it made
+incremental builds *slower*, because the headers here are cross-cutting. Touching `src/pm/session.hpp`
+cost 10 build steps with one binary and 11 with five; touching `src/exec/oms.hpp` cost 17 and 19. The
+extra steps are the four additional links against the same archives. So the suite stays one binary and
+the plan's item is closed with that measurement rather than with the change it asked for.
+
+The compile-time shares in the table above do not move: `itch_backtest` 24.7 % → 24.6 % and `itch_latency`
+23.8 % → 24.3 %, because those two are dominated by their own translation units, not by the strategy
+copies. The strategy saving shows up in the edge count and in the 20-odd seconds of CPU that used to be
+spent compiling the same ten files twice more.

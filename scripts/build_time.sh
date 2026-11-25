@@ -49,6 +49,11 @@ trap 'rm -rf "$tmp"' EXIT
 # wall, and a small tool's share of the build moved by 60 % between them. A single run cannot tell a
 # change from the machine's mood, so the default is three runs and the per-tool minimum: the least
 # contended run is the closest thing to a quiet machine, which is what a timing threshold assumes.
+#
+# CCACHE_DISABLE because the second and third runs would otherwise be served out of the compiler cache —
+# a "clean build" of this tree went from 104 s to 1 s once ccache was in the image, and three runs that
+# measure a cache hit tell you nothing about how long the code takes to compile.
+export CCACHE_DISABLE=1
 for r in $(seq 1 "$runs"); do
     rm -rf "$build"
     if ! cmake --preset release -B "$build" \

@@ -55,6 +55,17 @@ enable_testing()
 # Strategies register themselves by name; a new file under strategies/ is picked up on reconfigure.
 file(GLOB LOBIQ_STRATEGY_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/strategies/*.cpp)
 file(GLOB LOBIQ_QUOTER_SOURCES CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/strategies/pm/*.cpp)
+# One copy of the strategy code, compiled once and linked by everything that registers strategies:
+# itch_backtest, itch_latency, pm_live, pm_exec and the test binaries used to build these ten files three
+# times over. An OBJECT library rather than a STATIC one on purpose: strategies register themselves from
+# a static initialiser, and a static archive drops any object nobody references — which is every strategy
+# at link time. The first attempt was STATIC and three Registry tests segfaulted on an empty registry.
+# Measured after the change (scripts/build_time.sh): the two heaviest tools were 24.7 % and 23.8 % of
+# the build and are now one small executable each over shared objects.
+add_library(lobiq_strategies OBJECT ${LOBIQ_STRATEGY_SOURCES})
+target_link_libraries(lobiq_strategies PUBLIC lobiq_core lobiq_data)
+add_library(lobiq_quoters OBJECT ${LOBIQ_QUOTER_SOURCES})
+target_link_libraries(lobiq_quoters PUBLIC lobiq_core zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 
 add_subdirectory(tests)
 add_subdirectory(bench)

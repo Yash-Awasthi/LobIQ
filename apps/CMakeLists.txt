@@ -34,17 +34,17 @@ target_link_libraries(pm_stats PRIVATE lobiq_core zstd::libzstd)
 add_executable(pm_mm pm_mm.cpp)
 target_link_libraries(pm_mm PRIVATE lobiq_core zstd::libzstd)
 
-add_executable(pm_live pm_live.cpp ${LOBIQ_QUOTER_SOURCES})
-target_link_libraries(pm_live PRIVATE lobiq_core zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+add_executable(pm_live pm_live.cpp)
+target_link_libraries(pm_live PRIVATE lobiq_core lobiq_quoters zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 
-add_executable(pm_exec pm_exec.cpp ${LOBIQ_QUOTER_SOURCES})
-target_link_libraries(pm_exec PRIVATE lobiq_core zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
+add_executable(pm_exec pm_exec.cpp)
+target_link_libraries(pm_exec PRIVATE lobiq_core lobiq_quoters zstd::libzstd OpenSSL::SSL OpenSSL::Crypto Threads::Threads)
 
-add_executable(itch_backtest itch_backtest.cpp ${LOBIQ_STRATEGY_SOURCES})
-target_link_libraries(itch_backtest PRIVATE lobiq_core lobiq_data)
+add_executable(itch_backtest itch_backtest.cpp)
+target_link_libraries(itch_backtest PRIVATE lobiq_core lobiq_data lobiq_strategies)
 
-add_executable(itch_latency itch_latency.cpp ${LOBIQ_STRATEGY_SOURCES})
-target_link_libraries(itch_latency PRIVATE lobiq_core lobiq_data)
+add_executable(itch_latency itch_latency.cpp)
+target_link_libraries(itch_latency PRIVATE lobiq_core lobiq_data lobiq_strategies)
 
 add_executable(pm_arb pm_arb.cpp)
 target_link_libraries(pm_arb PRIVATE lobiq_core zstd::libzstd Threads::Threads)
