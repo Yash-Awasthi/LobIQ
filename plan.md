@@ -577,8 +577,9 @@ score them, implement the winner, re-shoot.
 - [ ] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
 - [x] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
       verified-here: studio/static/style.css -> one :root block holds every token (colour plus --sp-1..--sp-8, --fs-xs..--fs-xl, --lh, --r-1..--r-3); grep -cE '[#][0-9a-fA-F]+|rgba?[(]' fell 19 -> 15 and every remaining hit is a token value, the only non-token matches being the id selectors #demo and #frontier; 1440/768/360 screenshots are byte-identical before and after (62709/56497/42059 bytes each, cmp IDENTICAL).
-- [ ] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
+- [x] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
       with a copy button. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check --only states` -> states ok, 6 empty states, 50-line tail, copy control, exit 0; CDP probe on the 1440 snapshot: a failed run renders data-state=error and copies the last 50 lines (t39, 2026-11-26).
 - [ ] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
 - [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
 - [ ] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
