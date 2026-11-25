@@ -75,3 +75,9 @@ add_test(NAME Repo.Facts COMMAND ${PROJECT_SOURCE_DIR}/scripts/repo_facts.sh --b
 # 77 is `not a git checkout`: the facts are counted over `git ls-files` and an exported tree cannot check
 # them, which is a skip rather than a failure.
 set_tests_properties(Repo.Facts PROPERTIES TIMEOUT 120 SKIP_RETURN_CODE 77)
+# Day resolution is checked from a fixture, so a change to the rule is a red test rather than a
+# review note.
+if(NOT WIN32)
+  add_test(NAME Repo.DailyResolve COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/daily_resolve.sh)
+  set_tests_properties(Repo.DailyResolve PROPERTIES TIMEOUT 120)
+endif()

@@ -51,49 +51,11 @@ needs_symbols() {
 }
 say() { printf '%s\n' "$*" | tee -a "$log"; }
 
-# A calendar date as the file name Nasdaq uses: 2025-12-12 -> S121225 (the century two digits).
-remote_name() {
-    if [[ $1 =~ ^([0-9]{4})-([0-9]{2})-([0-9]{2})$ ]]; then
-        echo "S${BASH_REMATCH[2]}${BASH_REMATCH[3]}${BASH_REMATCH[1]:2:2}-v50.txt.gz"
-    elif [[ $1 =~ ^S[0-9]{6}$ ]]; then
-        echo "$1-v50.txt.gz"
-    else
-        return 1
-    fi
-}
-date_of() {  # S121225 -> 2025-12-12
-    local s=$1
-    echo "20${s:5:2}-${s:1:2}-${s:3:2}"
-}
 store_of() { echo "$data/store-$(remote_name "$1" | sed 's/-v50.txt.gz//')-v50"; }
 
-# The newest day the server actually has. HEAD only, no download, and newest-first in chunks of 25
-# dates per request (one TLS handshake per chunk; ~1 s each here, against ~2.5 s per single probe), so
-# the first chunk that contains a hit answers exactly. Two measured reasons for the chunking: the
-# publisher can lag this clock by months (2026-11-24: newest day on the server 2026-06-12, 165 days
-# back, so a seven-day probe finds nothing), and publication is not a contiguous prefix (2026-06-11
-# exists, 2026-06-10 does not), so "first hit walking backwards" is not the same as "newest day".
-trading_day() {  # days ago -> a date, or nothing on a weekend
-    local d
-    d=$(date -d "-$1 day" +%Y-%m-%d 2>/dev/null) || return 1
-    case $(date -d "$d" +%u 2>/dev/null) in 6 | 7) return 1 ;; esac
-    echo "$d"
-}
-resolve_day() {
-    local cands=() off d urls out i best
-    for ((off = 0; off <= days; off++)); do
-        d=$(trading_day "$off") || continue
-        cands+=("$d")
-    done
-    for ((i = 0; i < ${#cands[@]}; i += 25)); do
-        urls=()
-        for d in "${cands[@]:i:25}"; do urls+=("$base/$(remote_name "$d")"); done
-        out=$(curl -s -I --http1.1 -m 30 -o /dev/null -w 'PROBE %{http_code} %{url_effective}\n' "${urls[@]}")
-        best=$(printf '%s\n' "$out" | awk '/^PROBE 200 / { print $3; exit }' | sed 's|.*/S||; s|-v50.txt.gz||')
-        [ -n "$best" ] && { date_of "S$best"; return 0; }
-    done
-    return 1
-}
+# Day resolution (the newest day the server has, and the names it uses) lives in
+# lib/day_resolve.sh so the rule can be tested with a fixture instead of the network.
+. "$here/lib/day_resolve.sh"
 
 if [ -z "$day" ]; then
     day=$(resolve_day) || {

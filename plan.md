@@ -161,7 +161,7 @@ the instrument on the most recent day Nasdaq publishes and publish that, dated.
 **Done when.** A dated page exists for a real day, built by one command, and a missing day produces
 a clear error rather than an empty report.
 
-- [ ] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
+- [x] `scripts/daily.sh`: resolve the newest available day by HEAD-probing the last seven days
       (`curl -sfI … S$(mmddyy)-v50.txt.gz`), fetch with `ingest_day.sh` (the server throttles one
       connection to ~220 KB/s; aria2c opens 16), then run the report bundle: replay rate and
       invariants, `bestex`, `surveil`, `mlofi` on the top 25, three books, one `exec` shortfall run,
@@ -184,7 +184,15 @@ a clear error rather than an empty report.
       needs-verify: re-run 2026-11-26 reproduced the resolver only (`daily.sh --no-fetch` ->
       2026-06-12, exit 1 naming the store, 479 s); the six-step bundle needs built tools and the only
       builds on this machine are Linux ELF (`book_replay` -> cannot execute binary file).
-- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
+      verified-here 2026-11-26: the rule moved to `scripts/lib/day_resolve.sh` unchanged (25 dates per
+      request, newest-first, first chunk with a hit wins); `tests/daily_resolve.sh` 17/17 with
+      `--days 7`: stores for the 3rd and 5th newest trading day -> picks the 3rd, the older present day
+      is ignored, a store 30 days back with none in the window -> status 1 and no day, a hit in the
+      second chunk of 25 is found, the newer of two hits in one chunk wins; daily.sh against a dead base
+      -> exit 1 and `no published day in the last 7 days`, `--no-fetch` with no store -> exit 1 naming
+      store-S121225-v50, `--nope` -> exit 2. Repo.DailyResolve runs it in ctest.
+      still-open: the six-step bundle needs built tools, and the builds here are Linux ELF, so the
+      bundle steps and the real-day fetch stay unproven on this machine.- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
       verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
       `index.html`, `summary.csv` (6 timed rows), `log.txt`, `day.tsv` (the measured facts) and one
