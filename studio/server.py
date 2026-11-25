@@ -9,6 +9,7 @@ mutation.
 """
 
 import argparse
+import html
 import hmac
 import json
 import os
@@ -478,6 +479,41 @@ def leaderboard():
     return rows
 
 
+
+def noscript_html(rows=None, limit=50):
+    """The leaderboard as plain HTML for a reader with JavaScript off: one <noscript> block the
+    server puts in every page, so results are still listed when nothing on the page can run."""
+    rows = leaderboard() if rows is None else rows
+
+    def num(value, digits):
+        try:
+            return "{:,.{}f}".format(float(value), digits)
+        except (TypeError, ValueError):
+            return "-"
+
+    rows = sorted(rows, key=lambda r: float(r.get("sharpe_annual") or 0), reverse=True)
+    total = len(rows)
+    shown = rows[:limit]
+    if shown:
+        body = "".join(
+            '<tr><td>%s</td><td>%s</td><td>%s</td><td class="n">%s</td><td class="n">%s</td><td class="n">%s</td></tr>' % (
+                html.escape(str(r.get("strategy") or "")), html.escape(str(r.get("symbol") or "")),
+                html.escape(str(r.get("label") or "")), html.escape(num(r.get("summary", {}).get("total_usd"), 2)),
+                html.escape(num(r.get("sharpe_annual"), 2)), html.escape(num(r.get("dsr"), 3)))
+            for r in shown)
+        table = ('<div class="scroll"><table><thead><tr><th>Strategy</th><th>Symbol</th><th>Run</th>'
+                 '<th class="n">PnL USD</th><th class="n">Sharpe</th><th class="n">DSR</th></tr></thead><tbody>'
+                 + body + '</tbody></table></div>')
+        if total > len(shown):
+            table += ('<p class="muted">Showing %d of %d reports; turn on JavaScript for all of them '
+                      'and the tools.</p>' % (len(shown), total))
+    else:
+        table = '<p class="muted">No reports yet.</p>'
+    return ('<noscript><div class="panel"><h2>Reports on disk, without JavaScript</h2>'
+            '<p>The studio needs JavaScript to run tools and switch tabs. These reports are already on disk:</p>'
+            + table + '</div></noscript>')
+
+
 _TOOL_LISTS = {}
 
 
@@ -598,6 +634,7 @@ class Handler(BaseHTTPRequestHandler):
         the token to any page that can reach the port, which is the hole the token exists to close."""
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
             page = f.read().replace("<head>", "<head>\n" + TOKEN_META.format(TOKEN), 1)
+        page = page.replace("<body>", "<body>\n" + noscript_html(), 1)
         self._send(200, page, "text/html; charset=utf-8")
 
     def _file(self, path):
@@ -823,8 +860,6 @@ def snapshot(out, demo=False):
         shutil.copy(os.path.join(STATIC, f), os.path.join(dest, "static", f))
     with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
         page = f.read().replace("<head>", '<head>\n<meta name="lobiq-snapshot" content="1">', 1)
-    with open(os.path.join(dest, "index.html"), "w", encoding="utf-8") as f:
-        f.write(page)
     rows = []
     for d in find_reports():
         e = report_entry(d, bootstrap=True)
@@ -835,6 +870,9 @@ def snapshot(out, demo=False):
         groups.setdefault((r["group"], r["symbol"]), []).append(r)
     for runs in groups.values():
         metrics.deflate(runs)
+    page = page.replace("<body>", "<body>\n" + noscript_html(rows), 1)
+    with open(os.path.join(dest, "index.html"), "w", encoding="utf-8") as f:
+        f.write(page)
     # /files/out/X is ../X from OUT/studio/.
     data = {"state": {"data": "snapshot", "reports": "", "bin": "snapshot", "days": [], "runs": [], "jobs": []},
             "leaderboard": rows, "catalog": catalog(), "paper": []}

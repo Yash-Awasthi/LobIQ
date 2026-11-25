@@ -587,7 +587,8 @@ score them, implement the winner, re-shoot.
 - [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
 - [x] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
       verified-here: bash scripts/studio_a11y.sh --check -> exit 0, "contrast pairs 48 (3 themes, min 4.78:1 at dark-media on-accent on accent, floor 4.5)" and "controls 62 (html 60, generated 2); focus 6/6; forms 11 (7 submit, 4 Enter-guarded); tabindex 0"; the same checker on a temp style.css with --fg #777777 exits 1 naming light fg on bg at 3.46:1; the style change is one focus-visible selector line adding textarea, a and summary (m5.4.1)
-- [ ] Reduced motion, and a no-JS fallback that still lists results. `[D]`
+- [x] Reduced motion, and a no-JS fallback that still lists results. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check` -> motion ok, 3 reveal calls, no-JS report list injected into the served and snapshot pages, exit 0; CDP with scripts disabled lists all 15 reports, and emulated reduce makes reveal jump ("auto") where no preference stays "smooth" (t43, 2026-11-26).
 
 ---
 

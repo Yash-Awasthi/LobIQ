@@ -1,5 +1,5 @@
-// Shared UI atoms for the studio: one status block for loading, empty, running and error, and the
-// tail of a failed job. No DOM access here, so node can check the markup. Loaded before app.js.
+// Shared UI atoms for the studio: one status block for loading, empty, running and error, the tail
+// of a failed job, and a scroll that respects a reduced-motion request. Loaded before app.js.
 (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const KINDS = ['loading', 'empty', 'running', 'error', 'ok'];
@@ -48,5 +48,13 @@
     }
   }
 
-  globalThis.LobiqUI = {lastLines, stateHtml, copyText, KINDS};
+  // Reduced motion: a reader who asked for it gets an instant jump, everyone else a smooth scroll.
+  // The media query is the only signal the platform gives, and it can change while the page is open.
+  function reveal(el) {
+    if (!el || !el.scrollIntoView) return;
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth'});
+  }
+
+  globalThis.LobiqUI = {lastLines, stateHtml, copyText, reveal, KINDS};
 })();

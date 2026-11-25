@@ -127,3 +127,9 @@ svg .grid { stroke: var(--line); stroke-width: 1; } svg .axis { stroke: var(--mu
 .vlegend { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); color: var(--muted); font-size: var(--fs-sm); margin-top: var(--sp-2); }
 .vlegend span { display: inline-flex; gap: var(--sp-3); align-items: center; } .vlegend i { width: 16px; height: 3px; border-radius: 2px; }
 svg .l1-t { fill: var(--link); } svg .l2-t { fill: var(--neg); } svg .l3-t { fill: var(--pos); }
+
+/* Reduced motion: the page jumps instead of sliding. No other motion is defined, so this is the set. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

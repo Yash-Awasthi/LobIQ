@@ -56,10 +56,22 @@ check_tables() {
   [ -n "$css" ] && [ -n "$a" ] && [ "$css" -lt "$a" ] || fail "tables.css must load before app.js"
   echo "tables ok: sticky header, $n numeric headers, sortable with aria-sort, copy-as-CSV"
 }
+check_motion() {
+  py -3 "$ROOT/studio/test_noscript.py" >/dev/null 2>&1 || fail "no-JavaScript report list test failed"
+  grep -q 'prefers-reduced-motion: reduce' "$CSS" || fail "no reduced-motion media query"
+  grep -q 'scroll-behavior: auto' "$CSS" || fail "reduced motion does not reset scroll behaviour"
+  n=$(grep -c 'reveal(el)' "$APP")
+  [ "$n" -ge 3 ] || fail "only $n scrolls go through reveal()"
+  grep -q "prefers-reduced-motion: reduce" "$ROOT/studio/static/ui.js" || fail "the scroll decision does not read the media query"
+  grep -q 'def noscript_html' "$ROOT/studio/server.py" || fail "no no-JavaScript report list"
+  n=$(grep -c 'noscript_html(' "$ROOT/studio/server.py")
+  [ "$n" -ge 3 ] || fail "noscript_html is defined but not injected into both pages"
+  echo "motion ok: reduced-motion media query and scroll decision in ui.js, $n reveal calls, no-JS report list injected into the served and snapshot pages"
+}
 case "$only" in
   states) check_states;;
-  all) check_states;;
+  all) check_states; check_tables; check_motion;;
   tables) check_tables;;
-  motion) echo "studio_ui: motion is not implemented yet" >&2; exit 2;;
+  motion) check_motion;;
   *) echo "studio_ui: unknown check $only" >&2; exit 2;;
 esac

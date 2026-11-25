@@ -7,6 +7,7 @@ const bytes = n => n > 1e9 ? fmt(n / 1e9, 1) + ' GB' : n > 1e6 ? fmt(n / 1e6, 1)
 const lines = s => s.split('\n').map(x => x.trim()).filter(Boolean);
 const sign = x => x == null ? '' : x > 0 ? 'pos' : x < 0 ? 'neg' : '';
 const setState = (el, kind, msg, lines) => { if (el) el.innerHTML = LobiqUI.stateHtml(kind, msg, lines); };
+const reveal = el => LobiqUI.reveal(el);
 
 // A snapshot (lobiq studio --snapshot) is static files: reads come from snapshot.json, writes are refused.
 const SNAP = !!document.querySelector('meta[name=lobiq-snapshot]');
@@ -273,7 +274,7 @@ $('#lb-compare').onclick = () => {
     <text x="${W - P}" y="${H - 8}" class="ax" text-anchor="end">${n} min</text></svg>
     <ul class="plain legend">${runs.map((r, k) => `<li><i style="background:${PALETTE[k]}"></i>${esc(r.strategy)} · ${esc(r.symbol)} · ${esc(r.label)}:
     ${fmt(+r.summary.total_usd)} USD, Sharpe ${fmt(r.sharpe_annual)}, DSR ${fmt(r.dsr, 3)}</li>`).join('')}</ul>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 };
 $('#lb-csv').onclick = () => {
   const keys = ['strategy', 'symbol', 'label', 'path', 'sharpe_annual', 'psr', 'dsr', 'trials', 'max_drawdown_usd', 'longest_underwater_min',
@@ -323,7 +324,7 @@ async function detail(r) {
     ${card('Diverted shares', (+s.diverted_shares).toLocaleString())}
     ${card('PnL 95% interval', fmt(full.pnl_ci_low) + ' to ' + fmt(full.pnl_ci_high))}${card('P(losing day), bootstrap', fmt(full.p_loss * 100, 1) + '%')}</div>
     ${curve(full.curve)}<p class="muted">Interval and loss probability: circular block bootstrap of the minute PnL (2,000 resamples, blocks of about T<sup>1/3</sup> minutes).</p>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 }
 
 // Order book ladder.
@@ -535,7 +536,7 @@ $('#lb-frontier').onclick = () => {
       <td class="n">${fmt(p.m / p.sd * Math.sqrt(252))}</td><td>${weights(p)}</td></tr>`).join('')}</tbody></table>
     <p class="muted">${T} common minutes; means and covariances of minute PnL, scaled by ${T} for a day. In-sample: the same
       warning as any sweep applies.</p>`;
-  el.scrollIntoView({behavior: 'smooth'});
+  reveal(el);
 };
 
 // Models tab: closed-form models from models.js, redrawn on every input.
