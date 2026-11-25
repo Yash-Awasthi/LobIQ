@@ -31,7 +31,7 @@ with `bash\r` and a message that does not name the file. The fix is in CONTRIBUT
 ## 3. Build in the container (the path CI uses)
 
 ```bash
-docker build -t lobiq-dev .                  # 3-6 min cold, once; ~2 GB
+docker build -f Dockerfile.dev -t lobiq-dev .  # 3-6 min cold, once; ~2 GB, the toolchain image
 docker run --rm -it -v "$PWD:/work" -w /work lobiq-dev bash
 ```
 

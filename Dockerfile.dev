@@ -1,5 +1,5 @@
 # Toolchain + vcpkg dependencies only, so the sources can be mounted and rebuilt incrementally.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 ARG VCPKG_COMMIT=001713e802f5cf619a64461b918161be6a0634f0
 RUN apt-get update && apt-get install -y --no-install-recommends \
       g++ cmake ninja-build git curl zip unzip tar pkg-config ca-certificates libssl-dev \

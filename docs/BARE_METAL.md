@@ -128,3 +128,26 @@ studio, and CI's perf gate checks every change for regressions on the hot paths.
 
    After the install is gone, the container image runs every demo and the studio on any machine
    with Docker or Podman, and GitHub Codespaces builds everything in the browser.
+
+## 8. The images are pinned by digest (2026-11-25)
+
+Both Dockerfiles build `FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b`.
+The tag alone says "whatever `24.04` points at today", and a security scan of an image built from a tag
+describes a moving target; the digest says which bytes were scanned. To move it, pull the tag, read the
+new digest and change both Dockerfiles and this paragraph in the same commit — a rebuild that quietly
+picks up a new base is the failure mode this prevents.
+
+    docker pull ubuntu:24.04
+    docker inspect --format '{{index .RepoDigests 0}}' ubuntu:24.04
+
+Measured here on the pinned base:
+
+| image | built from | id | size | check |
+|---|---|---|---|---|
+| `lobiq-dev` (toolchain) | `Dockerfile.dev` | `4b39329782e3` | 1.98 GB | `g++ 13.3.0`, `cmake 3.28.3`, `/opt/vcpkg_installed/x64-linux` present |
+| `lobiq` (runtime) | `Dockerfile` | `6640e9dab662` | 259 MB | `docker run --rm lobiq lobiq help` prints the tool list |
+
+The dev image is `Dockerfile.dev`, not the runtime `Dockerfile`: `docker build -t lobiq-dev .` builds the
+runtime stage and gives you an image with no compiler in it, which is what `docs/ONBOARDING.md` said
+until this commit. `docker build --target build -t lobiq-dev .` also works and is what the `Dockerfile`
+header suggests; `Dockerfile.dev` is the same toolchain without the runtime stage.

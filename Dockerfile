@@ -5,7 +5,7 @@
 # then open http://localhost:8000/
 # Toolchain for writing strategies (also .devcontainer): podman build --target build -t lobiq-dev .
 
-FROM ubuntu:24.04 AS build
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS build
 ARG VCPKG_COMMIT=001713e802f5cf619a64461b918161be6a0634f0
 RUN apt-get update && apt-get install -y --no-install-recommends \
       g++ cmake ninja-build git curl zip unzip tar pkg-config ca-certificates libssl-dev linux-libc-dev \
@@ -26,7 +26,7 @@ RUN cmake --preset release -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
     && cmake --build build/release \
     && ctest --test-dir build/release --output-on-failure -E '^Repo\.Facts$' -j"$(nproc)"
 
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
 RUN apt-get update && apt-get install -y --no-install-recommends libssl3t64 ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/*\
     # Nothing in this image needs root: the tools read sample data, write out/ and talk to a socket.
