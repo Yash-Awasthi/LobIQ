@@ -493,7 +493,8 @@ and undocumented. That is a capability nobody can use.
 - [ ] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
 - [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
 - [ ] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
-- [ ] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
+- [x] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
+      verified-here: bash scripts/check_links.sh -> every relative link resolves, exit 0; bash scripts/docs_index.sh --check -> every row current, exit 0
 
 ### M4.4 FPGA
 
