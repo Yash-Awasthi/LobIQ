@@ -181,6 +181,9 @@ a clear error rather than an empty report.
       server's 220 KB/s single-connection throttle, so the fetch path and the bundle are proven
       here against the live resolver and against a local store, not against a freshly downloaded
       day. The gate-row step stays off by default for the same reason and is unexercised.
+      needs-verify: re-run 2026-11-26 reproduced the resolver only (`daily.sh --no-fetch` ->
+      2026-06-12, exit 1 naming the store, 479 s); the six-step bundle needs built tools and the only
+      builds on this machine are Linux ELF (`book_replay` -> cannot execute binary file).
 - [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
       verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
