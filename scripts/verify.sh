@@ -89,6 +89,8 @@ stage "docs-index" scripts/docs_index.sh --check
 stage "links" scripts/check_links.sh --check
 # The toolchain floor is a claim about every machine that builds this; measure it.
 stage "toolchain" scripts/toolchain.sh --check
+# An unused heavy include in a header is paid for by every translation unit that includes it.
+stage "includes" scripts/include_audit.sh
 stage "ledger" scripts/findings.sh --check
 stage "advertised-counts" scripts/repo_facts.sh --build "$build" --check
 stage "perf-instructions" scripts/bench_gate.sh "$build" --check

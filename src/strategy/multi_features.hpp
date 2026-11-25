@@ -3,7 +3,6 @@
 // Cross-asset features from index symbols (mid against its own clock-time EMA, in bp) at the target's event.
 // One object serves batch export and the live loop, so the two cannot diverge.
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>

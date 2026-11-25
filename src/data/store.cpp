@@ -5,6 +5,8 @@
 #include <zstd.h>
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <bit>
 #include <cstdio>
 #include <cstring>

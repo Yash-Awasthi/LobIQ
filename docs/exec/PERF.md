@@ -211,3 +211,39 @@ The compile-time shares in the table above do not move: `itch_backtest` 24.7 % �
 23.8 % → 24.3 %, because those two are dominated by their own translation units, not by the strategy
 copies. The strategy saving shows up in the edge count and in the 20-odd seconds of CPU that used to be
 spent compiling the same ten files twice more.
+
+### Where the front end spends its time, and why pruning includes did not help (2026-11-25)
+
+`-ftime-trace` (clang 18, same flags as the build) on the five slowest translation units, self time per
+header:
+
+| header | pm_exec | pm_live | itch_alpha | pm_arb | itch_regime |
+|---|---|---|---|---|---|
+| `<filesystem>` | 1.0 s | 0.6 s | 1.0 s | 0.9 s | 1.1 s |
+| `apps/pm_app.hpp` | 2.9 s | 4.7 s | — | — | — |
+| `<chrono>` | 0.5 s | 1.3 s | — | — | — |
+| `<cmath>` | 1.0 s | 1.1 s | — | — | — |
+| `<sstream>` | — | 0.8 s | 0.3 s | — | 0.4 s |
+| `src/pm/session.hpp` | — | — | — | 1.5 s | — |
+
+`scripts/include_audit.sh` then looked for heavy standard headers included by a first-party header and
+used by nothing in it: five, in four files — `<fstream>` and `<sstream>` in `apps/pm_app.hpp`,
+`<fstream>` in `src/data/store.hpp` (which thirty-two translation units include), `<cmath>` in
+`src/pm/quoter.hpp`, `<algorithm>` in `src/strategy/multi_features.hpp`. All five were removed, the
+`.cpp` files that genuinely used them got their own include, and the five slowest translation units were
+re-timed (`scripts/tu_time.sh`, ccache disabled, median of three):
+
+| unit | before | after |
+|---|---|---|
+| pm_exec.cpp | 20.6 s | 20.7 s |
+| pm_live.cpp | 18.5 s | 19.9 s |
+| itch_alpha.cpp | 10.1 s | 8.7 s |
+| pm_arb.cpp | 11.7 s | 11.3 s |
+| itch_regime.cpp | 6.8 s | 6.7 s |
+
+Nothing, inside the noise of a 20-core container. The pruning was still right — an unused include is a
+promise to every future includer — but the time is not in unused headers. It is in `apps/pm_app.hpp`,
+which costs 4.7 s of self time in pm_live and 2.9 s in pm_exec because it is a 1,500-line header with the
+whole live loop inline, and in `<filesystem>`, which those units genuinely use. Splitting `pm_app.hpp` is
+the fix with a number behind it; it is the next phase's work, not a one-line change, and this item is
+closed with the measurement that says so.

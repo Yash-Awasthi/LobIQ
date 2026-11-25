@@ -258,6 +258,8 @@ jobs:
         run: scripts/check_links.sh --check
       - name: this machine meets the toolchain floor the README states
         run: scripts/toolchain.sh --check
+      - name: no first-party header includes a heavy header it does not use
+        run: scripts/include_audit.sh
       # A dependency pin with no date on it is a pin nobody re-reads. The policy is one bump a quarter
       # with the dependency diff in the PR; this is the part a machine can hold.
       - name: the vcpkg baseline is recorded and recent

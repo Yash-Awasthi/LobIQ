@@ -3,7 +3,6 @@
 // Pluggable quote models for the prediction-market maker (docs/STRATEGIES.md). A quoter proposes
 // prices; TokenMaker keeps the safety rules: grid, never crossing, inventory cap, warm-up, re-quote rate.
 
-#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <memory>

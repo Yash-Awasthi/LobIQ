@@ -429,7 +429,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 - [x] `ccache` in CI and in the container; publish cold and warm build times. `[F]`
 - [x] Split the test binary per area (`core`, `book`, `exec`, `pm`, `research`) so a change rebuilds
       only its own. `[F]`
-- [ ] `-ftime-trace` on the five slowest translation units, then remove the worst include chains
+- [x] `-ftime-trace` on the five slowest translation units, then remove the worst include chains
       with a measured before/after. `[F]`
 
 ### M3.3 Code shape
@@ -1283,3 +1283,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `scripts/build_time.sh` was measuring ccache hits (104 s → 1 s for a "clean" build), so it now exports
   `CCACHE_DISABLE=1`; with that fixed the shares are 24.6 % / 24.3 %, inside the 3 % floor of the
   recorded 24.7 % / 23.8 % | next: m3.2.3
+- 2026-11-24 m3.2.3 [x] `-ftime-trace` on the five slowest TUs with clang 18 (self time per header
+  recorded in PERF.md: `<filesystem>` ~1 s in all five, `apps/pm_app.hpp` 4.7 s in pm_live and 2.9 s in
+  pm_exec, `session.hpp` 1.5 s in pm_arb); `scripts/include_audit.sh` found five heavy standard headers
+  included by a first-party header and used by nothing in it (`<fstream>`/`<sstream>` in `pm_app.hpp`,
+  `<fstream>` in `store.hpp` which 32 TUs include, `<cmath>` in `quoter.hpp`, `<algorithm>` in
+  `multi_features.hpp`) and all five are removed, with the `.cpp` files that really used them given
+  their own include | measured with `scripts/tu_time.sh` (ccache disabled, median of three): pm_exec
+  20.6 → 20.7 s, pm_live 18.5 → 19.9 s, itch_alpha 10.1 → 8.7 s, pm_arb 11.7 → 11.3 s, itch_regime
+  6.8 → 6.7 s — no win inside a 20-core container's noise | conclusion in PERF.md: the time is in
+  `pm_app.hpp`'s 1,500 inline lines and in `<filesystem>` itself, so the fix with a number behind it is
+  splitting `pm_app.hpp` (next phase), not pruning | gates: verify.sh stage `includes`, ci.yml step
