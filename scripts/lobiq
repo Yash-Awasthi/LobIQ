@@ -108,6 +108,9 @@ Other:
                                    the synthetic-day rows and fails when one stops reproducing
   lobiq crossday [--data DIR]      every stored day in one table, with the mean and a 95% bootstrap
                                    interval over days; it reads chunk indexes, so nothing replays
+  lobiq manifest [--check]         the stored days' manifest: sha256 per file, and each day's symbols,
+                                   messages and date; --check (default) re-hashes and fails on a
+                                   changed, missing or extra file; --write records the days now on disk
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -367,6 +370,10 @@ findings)
 
 crossday)
     LOBIQ_DATA=$data exec "$root/scripts/cross_day.sh" "$@"
+    ;;
+
+manifest)
+    LOBIQ_DATA=$data exec "$root/scripts/manifest.sh" "$@"
     ;;
 
 today)
