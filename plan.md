@@ -192,7 +192,8 @@ a clear error rather than an empty report.
       -> exit 1 and `no published day in the last 7 days`, `--no-fetch` with no store -> exit 1 naming
       store-S121225-v50, `--nope` -> exit 2. Repo.DailyResolve runs it in ctest.
       still-open: the six-step bundle needs built tools, and the builds here are Linux ELF, so the
-      bundle steps and the real-day fetch stay unproven on this machine.- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
+      bundle steps and the real-day fetch stay unproven on this machine.
+- [x] `lobiq today`, writing `reports/today-<date>/{index.html,summary.csv,log.txt}` with a machine
       block and a blunt note on what one day of one venue cannot show. `[W]`
       verified-here: `lobiq today /tmp/lqdata/store-S010725-v50` → `reports/today-2025-01-07/` with
       `index.html`, `summary.csv` (6 timed rows), `log.txt`, `day.tsv` (the measured facts) and one
