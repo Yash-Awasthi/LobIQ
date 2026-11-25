@@ -106,6 +106,8 @@ Other:
   lobiq findings [--check]         the ledger: every number the repository asserts, with the command
                                    that produces it and the commit where it was true; --check re-runs
                                    the synthetic-day rows and fails when one stops reproducing
+  lobiq crossday [--data DIR]      every stored day in one table, with the mean and a 95% bootstrap
+                                   interval over days; it reads chunk indexes, so nothing replays
   lobiq demo                       every demo on bundled data, reports in out/
   lobiq doctor                     tools, data and machine tuning
 EOF
@@ -361,6 +363,10 @@ gate)
 
 findings)
     exec "$root/scripts/findings.sh" "${1:---print}"
+    ;;
+
+crossday)
+    LOBIQ_DATA=$data exec "$root/scripts/cross_day.sh" "$@"
     ;;
 
 today)
