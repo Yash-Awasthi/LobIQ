@@ -88,6 +88,11 @@ rather than what it contains: no order entry (SEC6), no secrets (SEC7), no shell
 - SEC14c Gate SEC-G2 refuses a tracked key by extension and SEC-G6 refuses credential-shaped content,
   so a committed secret is caught by the same command that catches an order endpoint: `scripts/security_gates.sh`
   runs in CI's `gates` job and in `scripts/verify.sh`.
+- SEC14d The pin has a date on it. `scripts/vcpkg_baseline.sh --check` fails when `vcpkg.json`'s
+  baseline is not the one in `docs/results/vcpkg-baseline.tsv`, when the dependency set moved without a
+  record, and when the record is more than 120 days old. The policy is one bump per quarter with the
+  dependency diff in the PR and a full test run before it lands; the script holds the part of that a
+  machine can hold, and a stale record is the reminder that a person cannot be the only mechanism.
 
 ## Dependency and image scanning (SEC15)
 

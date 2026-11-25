@@ -100,6 +100,9 @@ not a stale row.
   outs from the hot path. This is a research and paper-trading repository.
 - **No hand-typed counts.** Numbers in the README and in `docs/results/` come from a command.
 - **One subtask, one commit, one command that proves it.** The commit message ends with the proof.
+- **A pin with no date is a pin nobody re-reads.** `scripts/vcpkg_baseline.sh --check` fails when the
+  vcpkg baseline in `vcpkg.json` is not the recorded one, when the dependency set moved without a
+  record, and when the record is more than 120 days old: one bump a quarter, with the diff in the PR.
 - **A scanner needs a decision, not a count.** `scripts/deps_scan.sh` refuses a HIGH or CRITICAL
   vulnerability that is not in `scripts/vuln_allowlist.tsv`, refuses an allowlist row past its expiry,
   and refuses a row whose finding has gone. The first scan found 164, all of them kernel headers.
