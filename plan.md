@@ -426,7 +426,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 ### M3.2 Build speed
 
-- [ ] `ccache` in CI and in the container; publish cold and warm build times. `[F]`
+- [x] `ccache` in CI and in the container; publish cold and warm build times. `[F]`
 - [ ] Split the test binary per area (`core`, `book`, `exec`, `pm`, `research`) so a change rebuilds
       only its own. `[F]`
 - [ ] `-ftime-trace` on the five slowest translation units, then remove the worst include chains
@@ -1267,3 +1267,8 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   decision: bfd stays the default because 0.6 s of a 100-150 s build is inside the noise, and both
   alternative linkers are in the image so the number is reproducible instead of quoted | record:
   `docs/results/link-time.tsv`, `--check` keeps it recent | next: m3.2.1
+- 2026-11-24 m3.2.1 [x] ccache in the dev image and in the CI build matrix (`~/.ccache`, keyed on compiler
+  plus preset plus sources, `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache`, `ccache --show-stats` printed after
+  the build); `scripts/ccache_times.sh` measures cold and warm | measured: cold 178 s with 350 misses,
+  warm 2 s with 128 hits and 0 misses (100 %) on 20 cores | record: `docs/results/ccache.tsv`, `--check`
+  for staleness | next: m3.2.2

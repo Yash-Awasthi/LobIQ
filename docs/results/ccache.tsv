@@ -1,0 +1,3 @@
+# ccache cold and warm build times (scripts/ccache_times.sh). Columns:
+# date<TAB>ccache<TAB>cold_s<TAB>warm_s<TAB>warm_hit_pct<TAB>note
+2026-11-25	4.9.1	178	2	100	ccache 4.9.1 in the dev image, 32 tools from a clean build directory, 20 cores

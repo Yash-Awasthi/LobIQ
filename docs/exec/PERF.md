@@ -178,3 +178,12 @@ default and 0.6 s of a 100–150 s build, which is inside the noise `scripts/bui
 therefore not a default worth changing. Both are in the dev image so the comparison can be reproduced
 rather than quoted; `docs/results/link-time.tsv` is the record and `scripts/link_time.sh --check` keeps
 it recent.
+
+## ccache: 178 s cold, 2 s warm (2026-11-25)
+
+`scripts/ccache_times.sh` deletes the build directory twice: once with the cache cleared (a full compile
+of the 32 tools, 178 s and 350 misses), then again with the cache intact (128 hits, 0 misses, 2 s — the
+objects are copied, nothing is compiled). The CI build matrix installs ccache, caches `~/.ccache` keyed
+on the compiler and the sources, and configures with `-DCMAKE_CXX_COMPILER_LAUNCHER=ccache`; a pull
+request that touches one header reuses every translation unit it did not change. The dev image has
+ccache in it for the same reason, and `docs/results/ccache.tsv` is the record.
