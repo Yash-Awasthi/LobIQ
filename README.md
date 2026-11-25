@@ -278,6 +278,7 @@ selection):
 | Sharpe | mean over standard deviation of one-minute PnL changes, annualised by √(252·390) |
 | Max drawdown, time under water | largest fall from a running peak of the day's PnL, and the longest stretch below one |
 | PSR | probability that the true Sharpe is above zero, allowing for skew and fat tails (Bailey and López de Prado 2012) |
+| p (uncorrected) | the run's own one-sided p-value that its Sharpe beats zero, `1 - PSR`; printed next to the MCS p so the cost of searching over runs is visible |
 | DSR | the same, but against the best Sharpe that luck alone would give across the sweep's runs of that symbol (Bailey and López de Prado 2014) |
 | Bootstrap interval | 95% range of the day's PnL and the chance of a losing day, from a circular block bootstrap (studio) |
 | SPA p | Hansen's (2005) test that no run of the sweep beats not trading, on minute PnL with a stationary bootstrap; the reality check p-value is its upper bound |

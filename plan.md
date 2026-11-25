@@ -567,8 +567,9 @@ and how many are stated as a claim with a confidence label.
 - [ ] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
 - [x] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
       verified-here: the table names one claim and one of four confidence labels for each of the 14 files `ls docs/results/*.md` lists; comm of the two lists is empty, deleting a row prints that file alone, restoring returns empty; check_links.sh exit 0; result_header.sh --check still 14, the index is skipped (m5.3.2)
-- [ ] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
+- [x] Where several strategies are compared, publish corrected *and* uncorrected p-values side by
       side (the machinery exists; the reporting is the gap). `[D]`
+      verified-here: compiled a scratch driver against src/backtest/report.hpp and wrote a synthetic 3-run sweep -> index.html has `p uncorrected` and `p MCS` side by side (0.022/0.200, 0.022/0.300, 0.004/0.400) and `best p uncorrected` beside `SPA p`; the per-run summary.csv carries p_uncorrected; check_links.sh, result_header.sh --check and support_matrix.sh --check exit 0 (docs_index.sh --check is red at HEAD in this Git-bash because `ls` emits CR into its generated rows).
 
 ### M5.4 Studio interface craft
 

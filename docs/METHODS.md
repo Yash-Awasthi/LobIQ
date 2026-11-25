@@ -416,7 +416,8 @@ or the top rung, and only the size axis crosses (`12245` shares, interpolated be
 - **Model confidence set** (Hansen, Lunde and Nason 2011) on minute losses $-d_{k,t}$ with the $T_{\max}$
   statistic: repeatedly drop the run with the largest studentised excess loss, each time with its
   bootstrap p-value; a run's MCS p-value is the largest p-value up to its removal. `mcs_p` in the sweep
-  table; the runs with $p \ge 0.1$ form the 90% set.
+  table, printed next to `p_uncorrected` (that run's own one-sided $1 - PSR$) so both sides of the
+  search over runs are visible; the runs with $p \ge 0.1$ form the 90% set.
 - **Probability of backtest overfitting** (Bailey, Borwein, Lopez de Prado and Zhu 2017). The day's
   minutes are cut into 10 blocks; for each of the 252 ways to pick 5 as in-sample, the run with the
   best in-sample Sharpe is ranked among all runs out of sample, $\omega \in (0, 1)$; PBO is the share of splits
