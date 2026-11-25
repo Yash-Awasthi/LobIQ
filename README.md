@@ -347,6 +347,7 @@ Where to read the code:
 | Research studio: job runner, leaderboard, book viewer | `studio/server.py`, `studio/static/` |
 | Pools that grow by moving pages (mremap, huge pages kept) | `src/core/pool.hpp` |
 | Design decisions and their reasons | `docs/exec/DECISIONS.md`, `docs/exec/DESIGN.md` |
+| One diagram per subsystem, generated from the source and checked | `docs/exec/DIAGRAMS.md`, `scripts/diagrams.sh` |
 
 Every number below names the command that produced it. Phases and what is not planned:
 [plan.md](plan.md); state and verification: [STATUS.md](STATUS.md). Studies from

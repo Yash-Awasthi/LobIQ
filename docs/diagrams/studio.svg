@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="848" height="857" viewBox="0 0 848 857" role="img" aria-label="The studio: source-level structure">
+<title>The studio: source-level structure</title>
+<style>
+.title{font:600 17px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#111827}
+.sub{font:12px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#5b6472}
+.fname{font:600 12px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#111827}
+.chip{font:11px ui-monospace,SFMono-Regular,Consolas,monospace;fill:#4b5563}
+.foot{font:11px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#7a828e}
+.own{fill:#f7f9ff;stroke:#3b5bdb;stroke-width:1.2}
+.ext{fill:#fbfbfc;stroke:#c7cbd6;stroke-width:1.2;stroke-dasharray:4 3}
+.edge{fill:none;stroke:#9aa3b2;stroke-width:1.1}
+</style>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#9aa3b2"/></marker></defs>
+<rect width="848" height="857" fill="#ffffff"/>
+<text x="34" y="34" class="title">The studio: source-level structure</text>
+<text x="34" y="56" class="sub">studio/: the job server, its metrics, and the files the page loads.</text>
+<text x="34" y="73" class="sub">Edges: Python imports, script and stylesheet tags, quoted file names, and globals used</text>
+<text x="34" y="90" class="sub">across scripts. The test files are not part of the picture.</text>
+<path class="edge" d="M154 265 C154 295 154 309 154 339" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 265 C154 295 424 309 424 339" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 265 C154 295 694 309 694 339" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 697 C154 727 154 741 154 771" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 697 C154 727 424 741 424 771" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 433 C694 463 154 525 154 555" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 433 C694 463 154 741 154 771" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 433 C694 463 424 525 424 555" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 433 C694 463 424 741 424 771" marker-end="url(#arrow)"/>
+<g>
+<rect class="own" x="34" y="339" width="240" height="94" rx="7"/>
+<text x="46" y="355" class="fname">catalog.json</text>
+<text x="46" y="373" class="chip">strategies (17)</text>
+<text x="46" y="389" class="chip">quoters (2)</text>
+<text x="46" y="405" class="chip">maker_keys (3)</text>
+<text x="46" y="421" class="chip">venues (4)</text>
+</g>
+<g>
+<rect class="own" x="304" y="339" width="240" height="142" rx="7"/>
+<text x="316" y="355" class="fname">metrics.py</text>
+<text x="316" y="373" class="chip">def read_kv</text>
+<text x="316" y="389" class="chip">def read_minutes</text>
+<text x="316" y="405" class="chip">def read_fills</text>
+<text x="316" y="421" class="chip">def moments</text>
+<text x="316" y="437" class="chip">def drawdown</text>
+<text x="316" y="453" class="chip">def psr</text>
+<text x="316" y="469" class="chip">+6 more</text>
+</g>
+<g>
+<rect class="own" x="34" y="123" width="240" height="142" rx="7"/>
+<text x="46" y="139" class="fname">server.py</text>
+<text x="46" y="157" class="chip">class BadRequest</text>
+<text x="46" y="173" class="chip">class Busy</text>
+<text x="46" y="189" class="chip">class ReaderGone</text>
+<text x="46" y="205" class="chip">class Job</text>
+<text x="46" y="221" class="chip">class Handler</text>
+<text x="46" y="237" class="chip">def field</text>
+<text x="46" y="253" class="chip">+33 more</text>
+</g>
+<g>
+<rect class="own" x="34" y="555" width="240" height="142" rx="7"/>
+<text x="46" y="571" class="fname">app.js</text>
+<text x="46" y="589" class="chip">const esc</text>
+<text x="46" y="605" class="chip">const fmt</text>
+<text x="46" y="621" class="chip">const bytes</text>
+<text x="46" y="637" class="chip">const lines</text>
+<text x="46" y="653" class="chip">const sign</text>
+<text x="46" y="669" class="chip">const SNAP</text>
+<text x="46" y="685" class="chip">+33 more</text>
+</g>
+<g>
+<rect class="own" x="574" y="339" width="240" height="94" rx="7"/>
+<text x="586" y="355" class="fname">index.html</text>
+<text x="586" y="373" class="chip">loads static/style.css</text>
+<text x="586" y="389" class="chip">loads static/viz.js</text>
+<text x="586" y="405" class="chip">loads static/models.js</text>
+<text x="586" y="421" class="chip">loads static/app.js</text>
+</g>
+<g>
+<rect class="own" x="34" y="771" width="240" height="46" rx="7"/>
+<text x="46" y="787" class="fname">models.js</text>
+<text x="46" y="805" class="chip">globalThis.LobiqModels</text>
+</g>
+<g>
+<rect class="own" x="304" y="555" width="240" height="142" rx="7"/>
+<text x="316" y="571" class="fname">style.css</text>
+<text x="316" y="589" class="chip">.brand</text>
+<text x="316" y="605" class="chip">.tab</text>
+<text x="316" y="621" class="chip">.panel</text>
+<text x="316" y="637" class="chip">.grid2</text>
+<text x="316" y="653" class="chip">.muted</text>
+<text x="316" y="669" class="chip">.row</text>
+<text x="316" y="685" class="chip">+18 more</text>
+</g>
+<g>
+<rect class="own" x="304" y="771" width="240" height="46" rx="7"/>
+<text x="316" y="787" class="fname">viz.js</text>
+<text x="316" y="805" class="chip">globalThis.vizRender</text>
+</g>
+<text x="34" y="841" class="foot">Generated by scripts/diagrams.sh --write: 8 files, 9 edges.</text>
+</svg>

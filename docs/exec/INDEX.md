@@ -42,6 +42,7 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | ARCH.md | Architecture | 61 |
 | DECISIONS.md | Decisions | 66 |
 | DESIGN.md | Design | 137 |
+| DIAGRAMS.md | Diagrams | 32 |
 | HW.md | Machine (measurement conditions) | 53 |
 | PERF.md | Build and runtime measurements | 284 |
 | PHASES.md | Phases | 125 |

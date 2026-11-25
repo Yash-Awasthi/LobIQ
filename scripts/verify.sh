@@ -69,6 +69,7 @@ if [ "$list" = 1 ]; then
     stage cli-arguments true
     stage security-gates true
     stage docs-index true
+    stage diagrams true
     stage ledger true
     stage advertised-counts true
     stage perf-instructions true
@@ -89,6 +90,8 @@ stage "security-gates" scripts/security_gates.sh
 # than pretend the local gate covered the supply chain (CI runs them weekly in security-weekly.yml).
 if command -v trivy >/dev/null; then stage "supply-chain" scripts/deps_scan.sh --check; else echo "verify: trivy is not installed; the supply-chain stage ran only in CI"; fi
 stage "docs-index" scripts/docs_index.sh --check
+# A picture of the source, re-read from it: a diagram left behind is worse than none.
+stage "diagrams" scripts/diagrams.sh --check
 # A link is a command to the reader: follow it before you ship it.
 stage "links" scripts/check_links.sh --check
 # The toolchain floor is a claim about every machine that builds this; measure it.

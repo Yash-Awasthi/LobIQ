@@ -260,6 +260,8 @@ jobs:
       # lying about what the layer contains.
       - name: the index lists every document in docs/exec
         run: scripts/docs_index.sh --check
+      - name: every subsystem diagram is current, and the page shows it
+        run: scripts/diagrams.sh --check
       - name: every relative link in the docs resolves
         run: scripts/check_links.sh --check
       - name: this machine meets the toolchain floor the README states

@@ -103,4 +103,5 @@ scripts/verify.sh                   # every stage, with its duration, in one run
 
 Stages after the first failure are skipped, so the summary at the end is the list of what did not run.
 Each gate has a script you can run alone — `security_gates.sh`, `docs_index.sh --check`,
-`findings.sh --check`, `repo_facts.sh --check`, `deps_scan.sh --check` — and none of them needs a rebuild.
+`diagrams.sh --check`, `findings.sh --check`, `repo_facts.sh --check`, `deps_scan.sh --check` — and
+none of them needs a rebuild.
