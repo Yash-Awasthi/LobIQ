@@ -556,7 +556,8 @@ Method: `design-ux` §1/§5 — screenshot every page, measure it, three candida
 score them, implement the winner, re-shoot.
 
 - [ ] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
-- [ ] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
+- [x] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
+      verified-here: studio/static/style.css -> one :root block holds every token (colour plus --sp-1..--sp-8, --fs-xs..--fs-xl, --lh, --r-1..--r-3); grep -cE '[#][0-9a-fA-F]+|rgba?[(]' fell 19 -> 15 and every remaining hit is a token value, the only non-token matches being the id selectors #demo and #frontier; 1440/768/360 screenshots are byte-identical before and after (62709/56497/42059 bytes each, cmp IDENTICAL).
 - [ ] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
       with a copy button. `[D]`
 - [ ] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
