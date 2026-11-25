@@ -6,6 +6,9 @@ LOBIQ_DATA=$(mktemp -d)
 trap 'rm -rf "$LOBIQ_DATA"' EXIT
 lobiq=$(dirname "$0")/../scripts/lobiq
 "$lobiq" help | grep "lobiq live" >/dev/null
+"$lobiq" --version | grep -Eq '^lobiq [0-9a-f]{7,40}$'
+"$lobiq" --version --build-info | grep -q '^vcpkg baseline  [0-9a-f]'
+rc=0; "$lobiq" --version --bogus 2>/dev/null || rc=$?; [ $rc -eq 2 ]
 rc=0; "$lobiq" bogus 2>/dev/null || rc=$?; [ $rc -eq 2 ]
 rc=0; "$lobiq" replay S010101 2>/dev/null || rc=$?; [ $rc -eq 1 ]  # no such store
 "$LOBIQ_BIN/gen_day" 1 120 2>/dev/null | "$LOBIQ_BIN/ingest" "$LOBIQ_DATA/store-S010125-v50" >/dev/null 2>&1

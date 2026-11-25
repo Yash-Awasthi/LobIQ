@@ -524,7 +524,8 @@ and undocumented. That is a capability nobody can use.
 ### M4.5 Packaging
 
 - [ ] Static Linux binary (`-static-libstdc++` or musl) so users need no matching libstdc++. `[W]`
-- [ ] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
+- [x] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
+      verified-here: `bash scripts/lobiq --version --build-info` -> commit 2dc2b16ef7d4, build tree build/release, compiler GNU 13.3.0, flags -O3 -DNDEBUG, vcpkg baseline 001713e802f5cf619a64461b918161be6a0634f0; `--version --bogus` exits 2
 - [ ] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
 
 ---
