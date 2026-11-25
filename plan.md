@@ -488,6 +488,10 @@ need §8 first.
 
 ### M4.1 Studio as the daily driver (needs the D13 decision)
 
+Parked 2026-11-26: D13 still stands with no ADR, and rows 1, 3, 4 and 5 each need a
+route, a write or cross-restart state that read-only D13 forbids; row 2 could ship inside
+the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4.1-audit.md.
+
 - [ ] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
 - [ ] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
 - [ ] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
@@ -585,6 +589,10 @@ score them, implement the winner, re-shoot.
 - [x] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
       verified-here: `bash scripts/studio_ui.sh --check --only tables` -> tables ok, sticky header, 5 numeric headers, sortable with aria-sort, copy-as-CSV, exit 0; CDP probe on the 1440 snapshot: header position sticky, 15-row CSV, numeric sort 1,2,10 by mouse and Enter (t40, 2026-11-26).
 - [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
+      parked 2026-11-26: "one component" cannot hold while report.html keeps its own C++
+      chart builder, and the palette fails deutan/protan separation in the light theme
+      (3.25 dE); needs the owner to scope the clause to one module per renderer or drop it.
+      Audit table: .fleet/evidence/LobIQ/LobIQ-t41-m4.1-audit.md.
 - [x] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
       verified-here: bash scripts/studio_a11y.sh --check -> exit 0, "contrast pairs 48 (3 themes, min 4.78:1 at dark-media on-accent on accent, floor 4.5)" and "controls 62 (html 60, generated 2); focus 6/6; forms 11 (7 submit, 4 Enter-guarded); tabindex 0"; the same checker on a temp style.css with --fg #777777 exits 1 naming light fg on bg at 3.46:1; the style change is one focus-visible selector line adding textarea, a and summary (m5.4.1)
 - [x] Reduced motion, and a no-JS fallback that still lists results. `[D]`
