@@ -146,11 +146,11 @@ invent a number it did not cross.
       "nothing is under the limit" → first knot), restored → 14 pass. `ctest` → **430 cases**
       (the plan's 416 + these 14), 423 pass; the 7 that fail are the CRLF scripts (`bash\r`, M1.1)
       and pass 7/7 once `tests/*.sh` is stripped of `\r` — measured, not pre-existing-assumed.
-- [ ] `apps/itch_latency.cpp --budget --fees MICRO_PER_SHARE --target-bp BP [--sizes …]`: reuses the
+- [x] `apps/itch_latency.cpp --budget --fees MICRO_PER_SHARE --target-bp BP [--sizes …]`: reuses the
       ladder it already runs, prints machine-readable lines first
       (`budget\tmaker\tbreakeven_us\t…`) then the human block; fees stay in the repository's native
       micro-dollars, and the report converts to bp. `[C]`
-- [ ] Docs: METHODS "From a ladder to a budget" (the two interpolations, and why NaN is the honest
+- [x] Docs: METHODS "From a ladder to a budget" (the two interpolations, and why NaN is the honest
       answer), STRATEGIES cross-reference, README one-liner. `[C]`
 
 ### M0.3 Present tense: `lobiq today` and `lobiq findings`
@@ -219,13 +219,13 @@ a clear error rather than an empty report.
 
 ### M0.4 Say what the layers are (documentation, no code)
 
-- [ ] README gains a 12-line layer block above the existing feature list — core (ns/µs replay,
+- [x] README gains a 12-line layer block above the existing feature list — core (ns/µs replay,
       book, matching, venue, gate) → models (OFI, micro-price, queue value, GARCH/HAR, Hawkes, HMM,
       ridge, options, execution, deflated Sharpe) → apps (CLI, studio, Polymarket paper stack,
       reports). Nothing is deleted; the reader is told which layer is the point. `[F]`
-- [ ] `docs/FIRMS.md` becomes a comparison table: what each firm describes, what this implements, the
+- [x] `docs/FIRMS.md` becomes a comparison table: what each firm describes, what this implements, the
       measured number, what it does not do. `[F]`
-- [ ] One negative result promoted to the front: the maker/queue results in
+- [x] One negative result promoted to the front: the maker/queue results in
       `docs/results/maker-walkforward.md` (the maker loses money on those days; the
       "improves with latency" artifact is the inventory path). A repository where every number is
       good is one nobody believes. `[F]`
@@ -335,11 +335,11 @@ only surviving bugs are the ones found outside CI.
 
 ### M1.6 Small debts
 
-- [ ] `studio/server.py` shells out to `bash`; on Windows that needs Git Bash. Detect and print it
+- [x] `studio/server.py` shells out to `bash`; on Windows that needs Git Bash. Detect and print it
       instead of failing at run time. `[C]`
-- [ ] `fpga/itch_rtl_test.cpp` runs in CI simulation; add it to the local verify path so it is not
+- [x] `fpga/itch_rtl_test.cpp` runs in CI simulation; add it to the local verify path so it is not
       CI-only. `[C]`
-- [ ] `bench/endian_bench.cpp` and `bench/fork_bench.cpp` are referenced by no document: state what
+- [x] `bench/endian_bench.cpp` and `bench/fork_bench.cpp` are referenced by no document: state what
       they establish or delete them. `[F]`
 
 ---
