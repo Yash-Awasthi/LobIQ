@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-11-25
 commit: d993897
 seed: none
+train: none
+test: none
+chosen: none
 command: scripts/cache_sim.sh
 raw: build/bench logs and the stored day, out/cache-sim (not committed)
 -->

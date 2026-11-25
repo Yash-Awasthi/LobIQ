@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-10-22
 commit: b175b04
 seed: none
+train: 5 stored Nasdaq days, 09:35-12:45 ET
+test: the same 5 days, 12:45-15:55 ET
+chosen: before-test
 command: scripts/book_models.sh
 raw: 5 stored Nasdaq days under ~/data/stores (not in the repository)
 -->

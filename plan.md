@@ -540,8 +540,9 @@ SPA/MCS/PBO on sweeps, bootstrap medians with intervals, purged CV and conformal
 ship. What is missing is coverage and reproduction: how many results can be rebuilt from one command,
 and how many are stated as a claim with a confidence label.
 
-- [ ] Every reported result states its train window, test window and whether the rule was chosen
+- [x] Every reported result states its train window, test window and whether the rule was chosen
       before the test data was seen. `[D]`
+      verified-here: bash scripts/result_header.sh --check -> 14 result document(s), nine fields each, dates not in the future; a deleted train: line -> exit 1 naming docs/results/gate.md; restored -> exit 0 (m5.3.1)
 - [ ] One replication script per result doc: one command rebuilds the table from the stored days. `[D]`
 - [ ] `docs/results/README.md`: one line of claim and a confidence label per file. `[D]`
 - [ ] Where several strategies are compared, publish corrected *and* uncorrected p-values side by

@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-11-24
 commit: f191b2c
 seed: 7
+train: none
+test: none
+chosen: none
 command: scripts/findings.sh --check
 raw: docs/results/findings.tsv
 -->

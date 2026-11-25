@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every result document says where its numbers came from, in six fields, and something checks that it does.
+# Every result document says where its numbers came from, in nine fields, and something checks that it does.
 #
 #   scripts/result_header.sh --check          verify every docs/results/*.md carries a complete header
 #   scripts/result_header.sh --stamp          refresh machine/date/commit from this machine, keep the rest
@@ -13,13 +13,21 @@
 #   date: 2026-11-25
 #   commit: 6339e56
 #   seed: 7
+#   train: 2025-12-08, 2025-12-09
+#   test: 2025-12-10, 2025-12-11
+#   chosen: before-test
 #   command: lobiq bestex 2025-12-10
 #   raw: ~/data/stores/store-S121025-v50 (not in the repository)
 #   -->
 #
-# `seed: none` and `raw: not stored` are allowed and mean what they say — a tool with no seed, or a day
-# this repository does not ship. A missing field, a date in the future, a commit that is not a hash and a
-# command that is empty are not allowed: a result without them is a number nobody can re-derive.
+# `seed: none` and `raw: not stored` are allowed and mean what they say - a tool with no seed, or a day
+# this repository does not ship. `train: none` and `test: none` say the document reports a measurement,
+# a benchmark or a counter and fits no rule; otherwise they record the windows the document states.
+# `chosen:` is one of `before-test` (the rule was chosen on data earlier than the test window),
+# `after-test-look` (the rule was chosen on data temporally later than the test window, so the test is a
+# look rather than a forecast) and `none` (no rule was chosen). A missing field, a date in the future, a
+# commit that is not a hash, a command that is empty and a `chosen:` outside those three values are not
+# allowed: a result without them is a number nobody can re-derive.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -28,7 +36,7 @@ case "${1:---check}" in
 --check) mode=--check ;;
 --stamp) mode=--stamp ;;
 --list) mode=--list ;;
--h | --help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+-h | --help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 *) echo "result_header: unknown argument $1" >&2; exit 2 ;;
 esac
 
@@ -54,7 +62,7 @@ for f in "${files[@]}"; do
         fail=1
         continue
     fi
-    for key in machine date commit seed command raw; do
+    for key in machine date commit seed train test chosen command raw; do
         line=$(printf '%s\n' "$block" | grep -m1 "^$key: ")
         value=${line#*: }
         if [ -z "$line" ] || [ -z "$value" ] || [ "$value" = TODO ]; then
@@ -81,6 +89,12 @@ for f in "${files[@]}"; do
                 echo "result_header: $f: commit '$value' is not 7 to 40 hex digits" >&2
                 fail=1
             fi
+            ;;
+        chosen)
+            case "$value" in
+            before-test | after-test-look | none) ;;
+            *) echo "result_header: $f: chosen '$value' is not before-test, after-test-look or none" >&2; fail=1 ;;
+            esac
             ;;
         command)
             case "$value" in
@@ -110,6 +124,6 @@ if [ "$mode" = --stamp ]; then
 fi
 
 if [ "$fail" -eq 0 ]; then
-    echo "result_header: ${#files[@]} result document(s), six fields each, dates not in the future"
+    echo "result_header: ${#files[@]} result document(s), nine fields each, dates not in the future"
 fi
 exit $fail

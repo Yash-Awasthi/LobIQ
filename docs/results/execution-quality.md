@@ -5,6 +5,9 @@ machine: Lenovo 83JJ, i7-13650HX 14C/20T, Arch Linux (docs/exec/HW.md)
 date: 2026-11-25
 commit: 38ef894
 seed: none
+train: none
+test: none
+chosen: none
 command: lobiq bestex 2025-12-10
 raw: ~/data/stores/store-S121025-v50 (not in the repository)
 -->
