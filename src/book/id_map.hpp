@@ -65,10 +65,9 @@ class Table {
     }
 
     // Raw table image, so a loaded map probes exactly like the saved one.
-    void save(std::vector<std::uint8_t>& out) const {
+    bool save(std::vector<std::uint8_t>& out) const {
         const std::uint64_t head[2] = {capacity(), size_};
-        put(out, head, sizeof head);
-        put(out, slots_.data(), capacity() * sizeof(Slot));
+        return put(out, head, sizeof head) && put(out, slots_.data(), capacity() * sizeof(Slot));
     }
     bool load(const std::uint8_t*& p, const std::uint8_t* end) {
         std::uint64_t head[2];

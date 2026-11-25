@@ -1306,3 +1306,13 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   noisily (pm_arb 12.9 → 11.1 s CPU) | not done, with the reason in PERF.md: backtest.hpp, arb_exec.hpp
   and engine.hpp are templates and inline loops — the bulk is what their includers use, so splitting moves
   the cost, and what they need is fewer includes, which is m3.2.3's conclusion from the other side
+- 2026-11-25 m3.3.2 (half) [ ] no exceptions on the book's update path, and a build that proves it: the
+  two `std::length_error` throws in `src/book` are gone (`tick_book::place` returns false when the book is
+  full, like every other refused update; `detail::put` and the three `save`s return false when the image
+  does not fit), and `core/pool.hpp` now calls `pool_oom()` — declared in the header, thrown in
+  `src/core/pool.cpp` — so `lobiq_core` became a one-file static library and the header that runs once per
+  message carries no `throw` | `tests/no_throw_test.cpp` is compiled with `-fno-exceptions` and walks both
+  books through add/execute/cancel/erase/replace/bbo/check and a snapshot round trip: planting a throw in
+  `tick_book::add` fails the build with `exception handling disabled, use '-fexceptions' to enable`, and
+  restoring it passes; ctest 443 cases with Repo.Facts the only failure (the tree under test is a copy
+  outside git) | still open in this item: one error type per layer | D34 in DECISIONS.md

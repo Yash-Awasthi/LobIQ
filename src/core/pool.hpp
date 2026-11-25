@@ -19,6 +19,12 @@
 
 namespace lobiq {
 
+// The one place a pool reports that it could not get memory. It is a function and not a `throw` because
+// pool.hpp is compiled into the book's update path, which tests/no_throw_test.cpp builds with
+// -fno-exceptions: a throw here would put an unwind table in the code that runs once per message. The
+// throw itself lives in src/core/pool.cpp, so a caller still sees std::bad_alloc.
+[[noreturn]] void pool_oom();
+
 struct PoolStats {
     static inline bool huge_pages = true;
     static inline std::uint64_t maps = 0;  // mappings created, growth included
@@ -65,7 +71,7 @@ class Pool {
         const std::size_t map_len = huge ? len + kHuge : len;
         void* p =
             ::mmap(nullptr, map_len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (p == MAP_FAILED) throw std::bad_alloc();
+        if (p == MAP_FAILED) pool_oom();
         auto* d = static_cast<std::uint8_t*>(p);
         std::size_t keep = map_len;
         if (huge) {
@@ -107,7 +113,7 @@ class Pool {
     void grow(std::size_t want, std::size_t len, bool huge) {
         const std::size_t map_len = page_up(len), span = map_len + (huge ? kHuge : 0);
         void* r = ::mmap(nullptr, span, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-        if (r == MAP_FAILED) throw std::bad_alloc();
+        if (r == MAP_FAILED) pool_oom();
         auto* rb = static_cast<std::uint8_t*>(r);
         std::uint8_t* d = rb;
         if (huge) d += (kHuge - reinterpret_cast<std::uintptr_t>(d) % kHuge) % kHuge;
@@ -124,7 +130,7 @@ class Pool {
                  ::mmap(d + kHuge, map_len - kHuge, PROT_READ | PROT_WRITE,
                         MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) != MAP_FAILED;
         }
-        if (!ok) throw std::bad_alloc();
+        if (!ok) pool_oom();
         if (d > rb) ::munmap(rb, static_cast<std::size_t>(d - rb));
         if (d + map_len < rb + span) ::munmap(d + map_len, static_cast<std::size_t>(rb + span - (d + map_len)));
         const std::size_t old_len = cap_ * sizeof(T);

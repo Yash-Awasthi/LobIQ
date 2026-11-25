@@ -6,7 +6,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <stdexcept>
 #include <vector>
 
 #include "core/pool.hpp"
@@ -15,12 +14,16 @@ namespace lobiq::book {
 
 namespace detail {
 
-inline void put(std::vector<std::uint8_t>& out, const void* p, std::size_t n) {
-    if (n == 0) return;
+// False when the image would not fit in the vector. This header is on the book's update path, which is
+// compiled without exceptions in tests/no_throw_test.cpp, so a snapshot that cannot be written comes back
+// as a false rather than an unwind through the hot loop.
+inline bool put(std::vector<std::uint8_t>& out, const void* p, std::size_t n) {
+    if (n == 0) return true;
     const std::size_t at = out.size();
-    if (n > out.max_size() - at) throw std::length_error("snapshot too large");
+    if (n > out.max_size() - at) return false;
     out.resize(at + n);
     std::memcpy(out.data() + at, p, n);
+    return true;
 }
 
 inline bool get(const std::uint8_t*& p, const std::uint8_t* end, void* dst, std::size_t n) {
@@ -60,9 +63,9 @@ class HotCold {
         hot_.copy_from(o.hot_, used);
         cold_.copy_from(o.cold_, used);
     }
-    void save(std::vector<std::uint8_t>& out, std::size_t used) const {
-        detail::put(out, hot_.data(), used * sizeof(Hot));
-        detail::put(out, cold_.data(), used * sizeof(Cold));
+    bool save(std::vector<std::uint8_t>& out, std::size_t used) const {
+        return detail::put(out, hot_.data(), used * sizeof(Hot)) &&
+               detail::put(out, cold_.data(), used * sizeof(Cold));
     }
     bool load(const std::uint8_t*& p, const std::uint8_t* end, std::size_t used) {
         if (static_cast<std::size_t>(end - p) / (sizeof(Hot) + sizeof(Cold)) < used) return false;

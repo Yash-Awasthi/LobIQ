@@ -45,8 +45,10 @@ find_package(zlib-ng CONFIG REQUIRED)
 find_package(Threads REQUIRED)
 find_package(OpenSSL REQUIRED)
 
-add_library(lobiq_core INTERFACE)
-target_include_directories(lobiq_core INTERFACE src)
+# Header-only but for one translation unit: src/core/pool.cpp holds the allocation-failure path, which has
+# to be a real function so the book update loop can be compiled with -fno-exceptions.
+add_library(lobiq_core STATIC src/core/pool.cpp)
+target_include_directories(lobiq_core PUBLIC src)
 
 add_library(lobiq_data STATIC src/data/store.cpp src/data/gzip.cpp)
 target_link_libraries(lobiq_data PUBLIC lobiq_core zstd::libzstd lz4::lz4 zlib-ng::zlib Threads::Threads)

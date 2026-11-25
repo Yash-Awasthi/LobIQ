@@ -20,6 +20,13 @@ gtest_discover_tests(lobiq_tests)
 # RapidCheck instantiates the deprecated std::aligned_storage in user translation units.
 set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
 
+# The book update path has to survive being compiled without exceptions: with -fno-exceptions a throw in
+# inline code is a build error, so this target is a proof and not a smoke test.
+add_executable(no_throw_test no_throw_test.cpp)
+target_link_libraries(no_throw_test PRIVATE lobiq_core)
+target_compile_options(no_throw_test PRIVATE -fno-exceptions)
+add_test(NAME Book.NoThrowPath COMMAND no_throw_test)
+
 # Sanitizer runtimes define their own operator new, which the counting allocator replaces.
 if(NOT CMAKE_CXX_FLAGS MATCHES "-fsanitize")
   add_executable(alloc_test alloc_test.cpp)

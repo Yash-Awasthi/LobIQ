@@ -58,8 +58,7 @@ class TickBook {
         if (shares == 0 || !valid_price(price) || ref >= kMaxRef) return false;
         const IdProbe at = ids_.probe(ref);
         if (at.val != kNoOrder) return false;
-        place(ref, static_cast<int>(side), shares, price, seq, owner, at);
-        return true;
+        return place(ref, static_cast<int>(side), shares, price, seq, owner, at);
     }
 
     bool execute(std::uint64_t ref, std::uint32_t shares) { return reduce(ref, shares); }
@@ -83,8 +82,7 @@ class TickBook {
         const std::uint32_t owner = o_.owner(old.val);
         const std::size_t hole = remove(old);
         at = new_ref == old_ref ? ids_.probe(new_ref) : ids_.after_erase(at, new_ref, hole);
-        place(new_ref, s, shares, price, seq, owner, at);
-        return true;
+        return place(new_ref, s, shares, price, seq, owner, at);
     }
 
     // Replay knows upcoming events: warm the ID slot early, then the order record once the
@@ -292,8 +290,9 @@ class TickBook {
     }
 
     // Raw image of the whole state (pools up to their used size, window, ID table). It is a
-    // checkpoint format, not an interchange one: valid only for the same build of this type.
-    void save(std::vector<std::uint8_t>& out) const {
+    // checkpoint format, not an interchange one: valid only for the same build of this type. False if the
+    // image does not fit in the vector; nothing on the book's update path throws, so neither does this.
+    bool save(std::vector<std::uint8_t>& out) const {
         out.clear();
         const Header h{kMagic,
                        used_,
@@ -305,15 +304,14 @@ class TickBook {
                        centred_,
                        {n_over_[0], n_over_[1]},
                        {summary_[0], summary_[1]}};
-        detail::put(out, &h, sizeof h);
-        detail::put(out, bits_, sizeof bits_);
-        detail::put(out, win_, sizeof win_);
-        o_.save(out, used_);
-        for (int s = 0; s < 2; ++s) {
-            detail::put(out, over_[s].data(), n_over_[s] * sizeof(OverLevel));
-            deep_[s].save(out);
-        }
-        ids_.save(out);
+        if (!detail::put(out, &h, sizeof h) || !detail::put(out, bits_, sizeof bits_) ||
+            !detail::put(out, win_, sizeof win_) || !o_.save(out, used_))
+            return false;
+        for (int s = 0; s < 2; ++s)
+            if (!detail::put(out, over_[s].data(), n_over_[s] * sizeof(OverLevel)) ||
+                !deep_[s].save(out))
+                return false;
+        return ids_.save(out);
     }
 
     // Returns false and leaves the book unspecified on a malformed image; an accepted one passes check().
@@ -650,14 +648,18 @@ class TickBook {
         }
     }
 
-    void place(std::uint64_t ref, int s, std::uint32_t shares, std::uint32_t price,
+    // False when the book already holds 2^24 orders. That used to be a throw, and a throw inside the update
+    // loop means an unwind table in the code that runs once per message; a full book is impossible input
+    // (kMaxOrders is a quarter of the reference space the feed can carry) so it is reported like every other
+    // rejected update, and tests/no_throw_test.cpp compiles this path with -fno-exceptions to keep it that way.
+    bool place(std::uint64_t ref, int s, std::uint32_t shares, std::uint32_t price,
                std::uint64_t seq, std::uint32_t owner, IdProbe at) {
         std::uint32_t i;
         if (free_ != kNoOrder) {
             i = free_;
             free_ = o_.next(i);
         } else {
-            if (used_ == kMaxOrders) throw std::length_error("book holds 2^24 orders");
+            if (used_ == kMaxOrders) return false;
             i = used_++;
             o_.reserve(used_);
         }
@@ -671,6 +673,7 @@ class TickBook {
         l.qty += shares;
         ids_.insert_at(at, ref, i);
         ++live_;
+        return true;
     }
 
     bool reduce(std::uint64_t ref, std::uint32_t shares) {
