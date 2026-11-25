@@ -1,0 +1,7 @@
+# The measured toolchain and the floor the tree promises (scripts/toolchain.sh). Columns:
+# date<TAB>tool<TAB>required<TAB>measured<TAB>where the requirement lives<TAB>note
+2026-11-25	cmake	3.28	3.28.3	CMakeLists.txt	first measurement: ubuntu 24.04 apt cmake 3.28.3, gcc 13.3, clang 18.1, python 3.12, ninja 1.11
+2026-11-25	gcc	13	13.3.0	README.md	first measurement: ubuntu 24.04 apt cmake 3.28.3, gcc 13.3, clang 18.1, python 3.12, ninja 1.11
+2026-11-25	clang	18	18.1.3	README.md	first measurement: ubuntu 24.04 apt cmake 3.28.3, gcc 13.3, clang 18.1, python 3.12, ninja 1.11
+2026-11-25	python3	-	3.12.3	the studio runner	first measurement: ubuntu 24.04 apt cmake 3.28.3, gcc 13.3, clang 18.1, python 3.12, ninja 1.11
+2026-11-25	ninja	-	1.11.1	the presets' generator	first measurement: ubuntu 24.04 apt cmake 3.28.3, gcc 13.3, clang 18.1, python 3.12, ninja 1.11

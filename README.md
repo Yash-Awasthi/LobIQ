@@ -103,7 +103,9 @@ downloads, verifies and stores it (a public file of 5 to 10 GB; Nasdaq's server 
 so expect an hour or more without `aria2c`). Any `lobiq` command runs the same way.
 
 **3. Native build (Ubuntu 24.04, Arch, or WSL2 Ubuntu).** Needs GCC 13 or Clang 18 or newer, CMake 3.28+,
-Ninja, OpenSSL headers, Python 3 for the studio, and vcpkg for the C++ dependencies:
+Ninja, OpenSSL headers, Python 3 for the studio, and vcpkg for the C++ dependencies. Those are the
+floor, both documents are parsed by `scripts/toolchain.sh`, and `docs/results/toolchain.tsv` records the
+versions it was actually measured on:
 
 ```
 sudo apt install g++ cmake ninja-build git curl zip unzip tar pkg-config libssl-dev python3   # Ubuntu
@@ -134,7 +136,7 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **11** | names in `CMakePresets.json` |
-| source lines | **40610** | `git ls-files` over first-party sources |
+| source lines | **40612** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the

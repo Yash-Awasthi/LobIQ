@@ -87,6 +87,8 @@ if command -v trivy >/dev/null; then stage "supply-chain" scripts/deps_scan.sh -
 stage "docs-index" scripts/docs_index.sh --check
 # A link is a command to the reader: follow it before you ship it.
 stage "links" scripts/check_links.sh --check
+# The toolchain floor is a claim about every machine that builds this; measure it.
+stage "toolchain" scripts/toolchain.sh --check
 stage "ledger" scripts/findings.sh --check
 stage "advertised-counts" scripts/repo_facts.sh --build "$build" --check
 stage "perf-instructions" scripts/bench_gate.sh "$build" --check

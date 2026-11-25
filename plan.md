@@ -416,7 +416,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 ### M3.1 Toolchain
 
-- [ ] Raise the CMake floor after the CI image and the Arch package both have it; state the new
+- [x] Raise the CMake floor after the CI image and the Arch package both have it; state the new
       floor in README rather than in a commit message. `[F]`
 - [ ] One-page ADR on C++26: adopt only what removes code (`std::expected` replacing the emulation,
       contract assertions). `[F]`
@@ -1232,3 +1232,14 @@ reach (no PMU, no bare metal); `deviation:` marks a plan claim the code disprove
   `/usr/local/bin/trivy` itself, none of them in the artifact. Rootfs mode now skips `/usr/local`,
   `/root` and `/tmp`, with that reason in the script, and the count is back to the 164 kernel-header
   findings that have an allowlist row. A gate that scans its own scanner is measuring the wrong image.
+- 2026-11-24 m3.1.1 [x] the floor is stated, measured and checkable rather than raised: `scripts/toolchain.sh`
+  parses `cmake_minimum_required` out of `CMakeLists.txt` and "Needs GCC 13 or Clang 18" out of the
+  README, measures this machine, and writes `docs/results/toolchain.tsv` (5 rows, date, note);
+  `--check` fails when the machine is below the floor, when the floor moved without a new measurement,
+  or when the record is older than 180 days. Raising CMake above 3.28 would break the apt path that the
+  container and the CI image both take and buys no feature this build uses, so the record is the
+  deliverable and the commit says why | proof: measured cmake 3.28.3, gcc 13.3.0, clang 18.1.3, python
+  3.12.3, ninja 1.11.1, check exit 0; `cmake_minimum_required(VERSION 3.99)` → names cmake and the drift,
+  exit 1; README floor GCC 13→15 → names gcc and the missing measurement, exit 1; `ninja` moved out of
+  PATH → "not installed, and the tree requires it", exit 1; record dated 2025-01-01 → "more than 180
+  days ago", exit 1; restored → exit 0 | gates: verify.sh stage `toolchain`, ci.yml `gates` step

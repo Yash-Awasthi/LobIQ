@@ -106,6 +106,11 @@ not a stale row.
 - **A scanner needs a decision, not a count.** `scripts/deps_scan.sh` refuses a HIGH or CRITICAL
   vulnerability that is not in `scripts/vuln_allowlist.tsv`, refuses an allowlist row past its expiry,
   and refuses a row whose finding has gone. The first scan found 164, all of them kernel headers.
+- **A floor stated in three documents and measured in none is a guess.** `scripts/toolchain.sh --check`
+  parses the CMake floor out of `CMakeLists.txt` and the compiler floor out of the README, fails when
+  this machine is older than either, and fails when the floor moved without a new measurement in
+  `docs/results/toolchain.tsv`. Raising the floor above CMake 3.28 breaks the apt path the container
+  and CI both use, and nothing in the build needs a newer one, so the record is the deliverable.
 
 ## Where things are
 
