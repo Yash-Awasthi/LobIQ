@@ -153,6 +153,7 @@ async function refresh() {
   $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li>' + LobiqUI.stateHtml('empty', 'None.') + '</li>';
   $$('[data-log]').forEach(b => b.onclick = async () => { show('jobs'); $('#job-log').textContent = (await api('/api/jobs/' + b.dataset.log)).lines.join('\n'); });
   $$('[data-cancel]').forEach(b => b.onclick = () => api(`/api/jobs/${b.dataset.cancel}/cancel`, {}).then(refresh));
+  LobiqTables.enhanceAll();
 }
 
 $('#get-form').onsubmit = e => { e.preventDefault(); runJob({kind: 'get', days: e.target.days.value.trim()}, $('#job-log')); show('jobs'); };
@@ -206,6 +207,7 @@ $('#bt-form').onsubmit = async e => {
   const mine = lb.filter(r => r.group === job.report || r.path === job.report);
   $('#bt-result').innerHTML = `<p><a href="${job.report}" target="_blank">Open HTML report</a></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
   bindRows($('#bt-result'), mine);
+  LobiqTables.enhanceAll($('#bt-result'));
 };
 
 // Leaderboard.
@@ -251,6 +253,7 @@ function drawLeaderboard() {
   $$('[data-sel]', wrap).forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => c.checked ? SEL.add(c.dataset.sel) : SEL.delete(c.dataset.sel); });
   $$('th[data-k]', wrap).forEach(th => th.onclick = () => { SORT = [th.dataset.k, SORT[0] === th.dataset.k ? -SORT[1] : -1]; drawLeaderboard(); });
   bindRows(wrap, rows);
+  LobiqTables.enhance(wrap.querySelector('table'));
 }
 $('#lb-best').onchange = drawLeaderboard;
 
@@ -407,10 +410,11 @@ const paperCards = s => `<div class="cards">${PAPER_KEYS.filter(([k]) => k in s)
   `<div class="card"><div class="k">${h}</div><div class="v ${k === 'ledger_pnl_usd' ? sign(parseFloat(s[k])) : ''}">${esc(s[k])}</div></div>`).join('')}</div>`;
 async function loadPaper() {
   const list = await api('/api/paper').catch(() => []);
-  $('#paper-list').innerHTML = list.length ? `<table><thead><tr><th>Replay</th>${PAPER_KEYS.map(([, h]) => `<th>${h}</th>`).join('')}<th></th></tr></thead><tbody>
-    ${list.map(r => `<tr><td>${esc(r.name)}</td>${PAPER_KEYS.map(([k]) => `<td class="${k === 'ledger_pnl_usd' ? sign(parseFloat(r.summary[k])) : ''}">${esc(r.summary[k] ?? '–')}</td>`).join('')}
+  $('#paper-list').innerHTML = list.length ? `<table><thead><tr><th>Replay</th>${PAPER_KEYS.map(([k, h]) => `<th class="${k === 'kill' ? '' : 'n'}">${h}</th>`).join('')}<th></th></tr></thead><tbody>
+    ${list.map(r => `<tr><td>${esc(r.name)}</td>${PAPER_KEYS.map(([k]) => `<td class="${k === 'kill' ? '' : 'n '}${k === 'ledger_pnl_usd' ? sign(parseFloat(r.summary[k])) : ''}">${esc(r.summary[k] ?? '–')}</td>`).join('')}
     <td>${r.report ? `<a href="${r.report}" target="_blank">report</a>` : ''}</td></tr>`).join('')}</tbody></table>`
     : LobiqUI.stateHtml('empty', 'No paper replays yet.');
+  LobiqTables.enhanceAll($('#paper-list'));
 }
 $('#paper-form').onsubmit = async e => {
   e.preventDefault();

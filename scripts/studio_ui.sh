@@ -39,9 +39,27 @@ check_states() {
   echo "states ok: loading, running, ok and error wired; $n empty states; failed tools keep 50 lines and a copy control"
 }
 
+check_tables() {
+  node "$ROOT/studio/test_tables.mjs" || fail "table helper test failed"
+  grep -q 'position: sticky' "$ROOT/studio/static/tables.css" || fail "no sticky table header"
+  grep -q 'max-height: 70vh' "$ROOT/studio/static/tables.css" || fail "no bounded table scroll box"
+  grep -q 'LobiqTables.enhanceAll()' "$APP" || fail "tables are not enhanced after a refresh"
+  grep -q "LobiqTables.enhance(wrap.querySelector('table'))" "$APP" || fail "leaderboard table is not enhanced"
+  grep -q 'aria-sort' "$ROOT/studio/static/tables.js" || fail "sortable headers do not report direction"
+  grep -q 'data-csv' "$ROOT/studio/static/tables.js" || fail "no copy-as-CSV control"
+  grep -q "LobiqUI.copyText(csvOf(table))" "$ROOT/studio/static/tables.js" || fail "CSV is not copied through the shared clipboard"
+  n=$(grep -o '<th class="n"' "$HTML" | wc -l | tr -d ' ')
+  [ "$n" -ge 5 ] || fail "only $n numeric header cells are marked"
+  grep -q "k === 'kill' ? '' : 'n'" "$APP" || fail "paper replay columns are not numeric"
+  css=$(grep -n 'static/tables.css' "$HTML" | cut -d: -f1)
+  a=$(grep -n 'static/app.js' "$HTML" | cut -d: -f1)
+  [ -n "$css" ] && [ -n "$a" ] && [ "$css" -lt "$a" ] || fail "tables.css must load before app.js"
+  echo "tables ok: sticky header, $n numeric headers, sortable with aria-sort, copy-as-CSV"
+}
 case "$only" in
   states) check_states;;
   all) check_states;;
-  tables|motion) echo "studio_ui: $only is not implemented yet" >&2; exit 2;;
+  tables) check_tables;;
+  motion) echo "studio_ui: motion is not implemented yet" >&2; exit 2;;
   *) echo "studio_ui: unknown check $only" >&2; exit 2;;
 esac

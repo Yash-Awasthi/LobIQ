@@ -581,7 +581,8 @@ score them, implement the winner, re-shoot.
 - [x] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
       with a copy button. `[D]`
       verified-here: `bash scripts/studio_ui.sh --check --only states` -> states ok, 6 empty states, 50-line tail, copy control, exit 0; CDP probe on the 1440 snapshot: a failed run renders data-state=error and copies the last 50 lines (t39, 2026-11-26).
-- [ ] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
+- [x] Tables: sticky header, numeric alignment, sortable, copy-as-CSV. `[D]`
+      verified-here: `bash scripts/studio_ui.sh --check --only tables` -> tables ok, sticky header, 5 numeric headers, sortable with aria-sort, copy-as-CSV, exit 0; CDP probe on the 1440 snapshot: header position sticky, 15-row CSV, numeric sort 1,2,10 by mouse and Enter (t40, 2026-11-26).
 - [ ] Charts: one component, shared axes and units, no dual y-axis, colour-blind safe. `[D]`
 - [x] Keyboard path for run and cancel, visible focus, contrast ≥ 4.5:1, labelled fields. `[D]`
       verified-here: bash scripts/studio_a11y.sh --check -> exit 0, "contrast pairs 48 (3 themes, min 4.78:1 at dark-media on-accent on accent, floor 4.5)" and "controls 62 (html 60, generated 2); focus 6/6; forms 11 (7 submit, 4 Enter-guarded); tabindex 0"; the same checker on a temp style.css with --fg #777777 exits 1 naming light fg on bg at 3.46:1; the style change is one focus-visible selector line adding textarea, a and summary (m5.4.1)

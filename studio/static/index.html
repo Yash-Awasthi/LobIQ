@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>LobIQ studio</title>
 <link rel="stylesheet" href="static/style.css">
+<link rel="stylesheet" href="static/tables.css">
 </head>
 <body>
 <header>
@@ -66,7 +67,7 @@
   </div>
   <div class="panel">
     <h2>Nasdaq days</h2>
-    <table id="days"><thead><tr><th>Day</th><th>Date</th><th class="n">Symbols</th><th class="n">Size</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="scroll"><table id="days"><thead><tr><th>Day</th><th>Date</th><th class="n">Symbols</th><th class="n">Size</th><th></th></tr></thead><tbody></tbody></table></div>
     <form id="get-form" class="row">
       <input name="days" placeholder="2025-12-10" pattern="[0-9S,\-]+" required aria-label="Days to download">
       <button>Download day</button>
@@ -151,7 +152,7 @@
     </form>
     <div class="panel">
       <h2>Live runs</h2>
-      <table id="runs"><thead><tr><th>Run</th><th>Status</th><th class="n">PnL USD</th><th class="n">Orders</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="scroll"><table id="runs"><thead><tr><th>Run</th><th>Status</th><th class="n">PnL USD</th><th class="n">Orders</th><th></th></tr></thead><tbody></tbody></table></div>
     </div>
   </div>
   <div class="panel"><iframe id="dash" title="live dashboard" src="about:blank"></iframe></div>
@@ -333,7 +334,7 @@
 <section id="jobs" class="tab">
   <div class="panel">
     <h2>Jobs</h2>
-    <table id="jobtable"><thead><tr><th>#</th><th>Command</th><th>Status</th><th class="n">Time</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="scroll"><table id="jobtable"><thead><tr><th>#</th><th>Command</th><th>Status</th><th class="n">Time</th><th></th></tr></thead><tbody></tbody></table></div>
     <pre id="job-log" class="log"></pre>
   </div>
 </section>
@@ -342,6 +343,7 @@
 <script src="static/viz.js"></script>
 <script src="static/models.js"></script>
 <script src="static/ui.js"></script>
+<script src="static/tables.js"></script>
 <script src="static/app.js"></script>
 </body>
 </html>
