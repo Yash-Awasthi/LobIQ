@@ -563,8 +563,9 @@ and undocumented. That is a capability nobody can use.
 
 - [x] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
       verified-here: /build/oms/tests/lobiq_tests --gtest_filter='OmsModel*' -> [  PASSED  ] 3 tests.
-- [ ] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
+- [x] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
       settlement — each asserting the recovery path and the kill-switch behaviour. `[D]`
+      verified-here: /build/fault/tests/lobiq_tests --gtest_filter='OmsFault*' -> [  PASSED  ] 6 tests.
 - [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
       reconcile to the last unit. `[D]`
 - [ ] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
