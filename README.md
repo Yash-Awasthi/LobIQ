@@ -572,6 +572,16 @@ ctest --test-dir build/release
 Presets: `debug`, `release`, `native` (this CPU, LTO), `asan`, `ubsan`, `tsan`, `fuzz`, `pgo-gen`, `pgo-use`.
 `scripts/pgo.sh <store> [pm-record-dir]` runs the profile-guided build end to end.
 
+A binary handed to another machine should not need that machine's libstdc++. `LOBIQ_STATIC_RUNTIME=ON`
+links the apps against a static libstdc++ and libgcc; every other library is linked as before, so a
+shared one still has to be on the host:
+
+```
+cmake -S . -B build/static -G Ninja -DCMAKE_BUILD_TYPE=Release -DLOBIQ_STATIC_RUNTIME=ON
+cmake --build build/static --target itch_backtest
+ldd build/static/apps/itch_backtest        # no libstdc++, no libgcc_s
+```
+
 Ingest one ITCH day into a per-symbol store (download, verify, ingest):
 
 ```
