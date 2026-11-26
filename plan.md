@@ -558,7 +558,8 @@ and undocumented. That is a capability nobody can use.
 
 ### M5.2 Correctness depth
 
-- [ ] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
+- [x] Model-check the OMS state machine; every reachable state must have a defined ledger entry. `[D]`
+      verified-here: /build/oms/tests/lobiq_tests --gtest_filter='OmsModel*' -> [  PASSED  ] 3 tests.
 - [ ] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
       settlement — each asserting the recovery path and the kill-switch behaviour. `[D]`
 - [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed

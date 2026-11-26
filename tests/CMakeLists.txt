@@ -9,7 +9,7 @@ add_executable(lobiq_tests endian_test.cpp itch_test.cpp store_test.cpp gzip_tes
                          intensity_test.cpp net_test.cpp pm_test.cpp
                          tape_test.cpp spsc_test.cpp histogram_test.cpp
                          arb_test.cpp engine_test.cpp session_test.cpp pm_decoder_test.cpp
-                         exec_test.cpp ledger_test.cpp risk_test.cpp oms_test.cpp config_test.cpp arb_exec_test.cpp
+                         exec_test.cpp ledger_test.cpp risk_test.cpp oms_test.cpp oms_model_test.cpp config_test.cpp arb_exec_test.cpp
                          sim_venue_test.cpp report_test.cpp quoter_test.cpp pool_test.cpp microstructure_test.cpp parallel_test.cpp surveil_test.cpp bestex_test.cpp markov_test.cpp mlofi_test.cpp lobster_test.cpp realism_test.cpp
                          garch_test.cpp hawkes_mv_test.cpp regime_test.cpp conformal_test.cpp overfit_test.cpp options_test.cpp symreg_test.cpp execution_test.cpp budget_test.cpp text_test.cpp error_test.cpp)
 target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data lobiq_strategies lobiq_quoters
@@ -18,7 +18,7 @@ target_link_libraries(lobiq_tests PRIVATE lobiq_core lobiq_data lobiq_strategies
 target_compile_definitions(lobiq_tests PRIVATE LOBIQ_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 gtest_discover_tests(lobiq_tests)
 # RapidCheck instantiates the deprecated std::aligned_storage in user translation units.
-set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
+set_source_files_properties(book_prop_test.cpp matching_test.cpp tape_test.cpp pm_test.cpp pm_decoder_test.cpp exec_test.cpp ledger_test.cpp oms_test.cpp oms_model_test.cpp PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
 
 # The book update path has to survive being compiled without exceptions: with -fno-exceptions a throw in
 # inline code is a build error, so this target is a proof and not a smoke test.
