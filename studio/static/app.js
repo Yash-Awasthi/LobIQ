@@ -154,6 +154,31 @@ $('#job-compare').onclick = async () => {
   catch (e) { toast(e.message, true); }
 };
 
+// Row 9: one finished run as a zip. The server names the file and sends the digest of the bytes it
+// built; the page downloads those same bytes and shows that digest, so the file can be checked later.
+async function exportBundle(id, btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/bundle/' + id);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    const digest = r.headers.get('X-Bundle-Digest') || '';
+    const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'run-' + id + '-bundle.zip';
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    const el = $('#bundle-status');
+    if (el) el.innerHTML = 'Exported <code>' + esc(name) + '</code> (' + bytes(blob.size) + '), sha256 <code>' + esc(digest) + '</code>';
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
 // Overview, days, runs, jobs.
 let STATE = null;
 async function refresh() {
@@ -191,11 +216,12 @@ async function refresh() {
     <td class="${j.running ? '' : j.rc === 0 ? 'pos' : 'neg'}">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'exit ' + j.rc}</td>
     <td class="n">${fmt(((j.ended || Date.now() / 1000) - j.started), 1)} s</td>
     <td>${j.report ? `<button class="link" data-report="${j.report}/report.html">report</button> ` : ''}<button class="link" data-log="${j.id}">log</button>
-    ${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
+    ${!j.running ? `<button class="link" data-bundle="${j.id}">export</button> ` : ''}${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
   $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="6">' + LobiqUI.stateHtml('empty', 'No jobs yet.') + '</td></tr>';
   $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li>' + LobiqUI.stateHtml('empty', 'None.') + '</li>';
   $$('[data-log]').forEach(b => b.onclick = async () => { show('jobs'); $('#job-log').textContent = (await api('/api/jobs/' + b.dataset.log)).lines.join('\n'); });
   $$('[data-cancel]').forEach(b => b.onclick = () => api(`/api/jobs/${b.dataset.cancel}/cancel`, {}).then(refresh));
+  $$('[data-bundle]').forEach(b => b.onclick = () => exportBundle(b.dataset.bundle, b));
   $$('[data-pick]').forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => c.checked ? PICK.add(+c.dataset.pick) : PICK.delete(+c.dataset.pick); });
   LobiqTables.enhanceAll();
 }

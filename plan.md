@@ -500,7 +500,8 @@ the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4
       verified-here: `py -3 studio/test_results.py` -> `OK: 17 docs/results/*.md rendered, each title an <h1>, table cells <td>, traversal refused, report.html served as sandboxed text/html`
 - [x] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
       verified-here: node studio/test_params.mjs -> params ok: save/list, duplicate 409, run-from-set args exact, corrupt store renamed, missing set 404
-- [ ] Export a run bundle (params + log + report + hash) for sharing. `[W]`
+- [x] Export a run bundle (params + log + report + hash) for sharing. `[W]`
+      verified-here: node studio/test_bundle.mjs -> bundle ok: params, log and every report file zipped with manifest hashes, two exports byte-identical, unfinished and file-gone runs refused
 
 ### M4.2 Research surface
 

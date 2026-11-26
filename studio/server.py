@@ -9,8 +9,10 @@ mutation.
 """
 
 import argparse
+import hashlib
 import html
 import hmac
+import io
 import json
 import os
 import re
@@ -24,6 +26,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -99,6 +102,14 @@ class Conflict(Exception):
 
 class StoreError(Exception):
     """The parameter store could not be written; user data, so the page is told."""
+
+
+class BundleRefused(Exception):
+    """A run cannot be exported: still running, no report, or report files gone. Carries the status."""
+
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status, self.message = status, message
 
 
 def field(spec, name, kind, required=True):
@@ -307,9 +318,11 @@ class ReaderGone(Exception):
 
 
 class Job:
-    def __init__(self, jid, spec, args):
+    def __init__(self, jid, spec, args, origin=None):
         self.id, self.spec, self.args = jid, spec, args
+        self.origin = origin  # the saved parameter set this run came from, by name, or None
         self.lines, self.rc, self.report = [], None, None
+        self.report_files = []  # relative paths of the report directory when the run finished
         self.started, self.ended, self.stop_reason = time.time(), None, None
         self.cond = threading.Condition()
         self.proc = _group_popen([BASH, LOBIQ, *args])
@@ -335,7 +348,11 @@ class Job:
                 self.lines.append(line)
                 self.cond.notify_all()
         rc = self.proc.wait()
+        # Walk the report before publishing rc: a record that names files never has rc set without them.
+        report = self.report
+        files = report_files(report) if report else []
         with self.cond:
+            self.report_files = files
             self.rc, self.ended = rc, time.time()
             self.cond.notify_all()
         save_index()
@@ -345,8 +362,10 @@ class Job:
         """A finished run read back from the index: same view, no process behind it."""
         j = cls.__new__(cls)
         j.id, j.spec, j.args = int(rec["id"]), rec["spec"], rec["args"]
+        j.origin = rec.get("origin") if isinstance(rec.get("origin"), str) else None
         j.lines = [str(x) for x in rec.get("lines") or []][-INDEX_TAIL:]
         j.rc, j.report = int(rec["rc"]), rec.get("report")
+        j.report_files = [str(x) for x in rec.get("report_files") or []]
         j.started, j.ended = float(rec["started"]), float(rec["ended"])
         j.stop_reason = rec.get("stopped")
         j.cond = threading.Condition()
@@ -371,7 +390,8 @@ def _job_record(job):
     # rc is set, so there is no reader that could see half a record.
     return {"id": job.id, "spec": job.spec, "args": job.args, "rc": job.rc,
             "stopped": job.stop_reason, "started": job.started, "ended": job.ended,
-            "report": job.report, "lines": job.lines[-INDEX_TAIL:]}
+            "report": job.report, "origin": job.origin, "report_files": job.report_files,
+            "lines": job.lines[-INDEX_TAIL:]}
 
 
 def save_index():
@@ -530,7 +550,7 @@ def run_param_set(pid):
     """One click: the stored spec and its stored argv go through start_job, so the index, the stream and
     cancellation behave exactly as for a typed run."""
     rec = find_param(pid)
-    return None if rec is None else start_job(rec["spec"], rec["args"])
+    return None if rec is None else start_job(rec["spec"], rec["args"], origin=rec["name"])
 
 
 # What the studio will run at once, and for how long. A local UI is used by one person: four runs is
@@ -573,7 +593,7 @@ load_index()  # the finished runs a previous server wrote, listed before the fir
 PARAMS = load_params()  # saved sets before the first request; a corrupt file is already renamed
 
 
-def start_job(spec, args=None):
+def start_job(spec, args=None, origin=None):
     args = lobiq_args(spec) if args is None else list(args)
     with JOBS_LOCK:
         run = running_jobs()
@@ -581,7 +601,7 @@ def start_job(spec, args=None):
             raise Busy(f"{len(run)} runs already going (the limit is {MAX_RUNNING}); wait for one or cancel it")
         jid = NEXT_ID[0]
         NEXT_ID[0] += 1
-        JOBS[jid] = Job(jid, spec, args)
+        JOBS[jid] = Job(jid, spec, args, origin)
         for old in sorted(JOBS)[:-MAX_JOBS]:
             if JOBS[old].rc is not None:
                 del JOBS[old]
@@ -857,6 +877,85 @@ def _report_summary(report):
         return {}
 
 
+BUNDLE_STAMP = (1980, 1, 1, 0, 0, 0)  # every member: a fixed time is what makes two exports byte-identical
+
+
+def report_files(report):
+    """Relative paths of every regular file under a report directory, sorted; a symlink out is skipped."""
+    if not report or not os.path.isdir(report):
+        return []
+    base = os.path.realpath(report)
+    out = []
+    for dp, dns, fs in os.walk(base):
+        dns.sort()
+        for f in sorted(fs):
+            p = os.path.realpath(os.path.join(dp, f))
+            if p.startswith(base + os.sep) and os.path.isfile(p):
+                out.append(os.path.relpath(p, base).replace(os.sep, "/"))
+    return sorted(out)
+
+
+def _zip_member(name):
+    zi = zipfile.ZipInfo(name, date_time=BUNDLE_STAMP)
+    zi.compress_type = zipfile.ZIP_DEFLATED
+    zi.create_system = 0
+    zi.external_attr = 0o644 << 16
+    return zi
+
+
+def bundle_params(job):
+    """The parameters a bundle carries: the exact argv, the spec, and the saved set this run came from."""
+    origin = job.origin if isinstance(job.origin, str) and job.origin else None
+    saved = find_param(origin) if origin else None
+    return {"run": job.id, "args": list(job.args), "spec": job.spec or {},
+            "param_set": {"name": origin, "created": saved["created"] if saved else None} if origin else None}
+
+
+def build_bundle(job):
+    """(zip bytes, sha256 of those bytes) for one finished run, or BundleRefused with a status.
+
+    Members are params.json, log.txt, every file of the report directory under report/, and a
+    manifest.json of the others with size and SHA-256. Names are sorted and timestamps fixed, so a
+    second export of an unchanged run is the same bytes."""
+    if job.rc is None:
+        raise BundleRefused(409, f"run {job.id} is still running; export it once it has finished")
+    report = job.report
+    if not report or not os.path.isdir(report):
+        raise BundleRefused(404, f"run {job.id} has no report directory; there is nothing to export")
+    base = os.path.realpath(report)
+    current = report_files(base)
+    missing = sorted(set(job.report_files or ()) - set(current))
+    if missing:
+        raise BundleRefused(409, "report file(s) gone since run %d finished: %s; the bundle is not written "
+                                 "partially" % (job.id, ", ".join(missing)))
+    if "summary.csv" not in current:
+        raise BundleRefused(404, f"the report directory for run {job.id} has no summary.csv; there is "
+                                 "nothing to export")
+    members = {"params.json": (json.dumps(bundle_params(job), sort_keys=True, indent=2) + "\n").encode(),
+               "log.txt": "".join(str(x) + "\n" for x in job.lines).encode()}
+    for name in current:
+        path = os.path.realpath(os.path.join(base, name))
+        if not path.startswith(base + os.sep):
+            raise BundleRefused(409, f"report file {name} resolves outside the report directory")
+        try:
+            with open(path, "rb") as f:
+                members["report/" + name] = f.read()
+        except OSError as e:
+            raise BundleRefused(409, "report file %s disappeared while bundling (%s); the bundle is not "
+                                     "written partially" % (name, e.strerror or e)) from e
+    manifest = {"run": {"id": job.id, "args": list(job.args), "rc": job.rc, "started": job.started,
+                        "ended": job.ended, "report": rel(base), "param_set": job.origin},
+                "members": [{"path": n, "size": len(members[n]),
+                             "sha256": hashlib.sha256(members[n]).hexdigest()} for n in sorted(members)]}
+    members["manifest.json"] = (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode()
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name in sorted(members):
+            z.writestr(_zip_member(name), members[name])
+    data = buf.getvalue()
+    return data, hashlib.sha256(data).hexdigest()
+
+
 def compare_source(ref):
     """The run a comparison names: a queued job by id, or a report directory under a served tree
     (`/files/reports/...`). None when neither exists."""
@@ -1092,6 +1191,20 @@ class Handler(BaseHTTPRequestHandler):
                 with open(path, "rb") as f:
                     body = f.read()
                 return self._send(200, body, MIME[".html"], extra={"Content-Security-Policy": "sandbox"})
+            if p == "/api/bundle" or p.startswith("/api/bundle/"):
+                m = re.fullmatch(r"/api/bundle/(\d+)", p)
+                if not m:
+                    return self._send(404, {"error": "bundle: /api/bundle/<job id>"})
+                job = JOBS.get(int(m[1]))
+                if not job:
+                    return self._send(404, {"error": "no such job"})
+                try:
+                    data, digest = build_bundle(job)
+                except BundleRefused as e:
+                    return self._send(e.status, {"error": e.message})
+                return self._send(200, data, "application/zip", extra={
+                    "Content-Disposition": f'attachment; filename="{job.id}-bundle.zip"',
+                    "X-Bundle-Digest": digest})
             if p == "/api/markov":
                 r = run_lobiq(lobiq_args(dict(q, kind="markov")), timeout=600)
                 if r.returncode != 0:
