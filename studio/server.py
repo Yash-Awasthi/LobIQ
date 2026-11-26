@@ -28,6 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import metrics  # noqa: E402
+import render  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -36,6 +37,7 @@ LOBIQ = os.path.join(ROOT, "scripts", "lobiq")
 DATA = os.environ.get("LOBIQ_DATA") or os.path.join(os.path.expanduser("~"), "data")
 REPORTS = os.environ.get("LOBIQ_REPORTS") or os.path.join(DATA, "reports")
 OUT = os.path.join(ROOT, "out")
+RESULTS = os.path.join(ROOT, "docs", "results")
 TREES = {"reports": REPORTS, "out": OUT, "live": os.path.join(DATA, "live")}
 LOOPBACK = {"127.0.0.1", "localhost", "[::1]"}
 
@@ -476,6 +478,56 @@ def resolve(tree, sub):
     return p if p == b or p.startswith(b + os.sep) else None
 
 
+RESULT_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*\.md$")
+
+
+def result_names():
+    """The markdown result documents, taken from the directory and never from a request."""
+    base = os.path.realpath(RESULTS)
+    try:
+        names = os.listdir(base)
+    except OSError:
+        return []
+    out = []
+    for name in names:
+        if not RESULT_NAME.match(name):
+            continue
+        p = os.path.realpath(os.path.join(base, name))
+        if (p == base or p.startswith(base + os.sep)) and os.path.isfile(p):
+            out.append(name)
+    return sorted(out)
+
+
+def result_path(name):
+    """A name in that fixed list -> its path; a bad name is a 400, an absent one None (a 404)."""
+    if not isinstance(name, str) or not RESULT_NAME.match(name):
+        raise BadRequest("bad result name")
+    if name not in result_names():
+        return None
+    return os.path.realpath(os.path.join(os.path.realpath(RESULTS), name))
+
+
+def read_result(name):
+    path = result_path(name)
+    if path is None:
+        return None
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def result_docs():
+    """The listing for /api/results: name, title and first paragraph of every document."""
+    docs = []
+    for name in result_names():
+        try:
+            src = read_result(name)
+        except OSError:
+            continue
+        if src is not None:
+            docs.append({"name": name, "title": render.title(src), "summary": render.summary(src)})
+    return docs
+
+
 def du(path):
     total = 0
     for dp, _, fs in os.walk(path):
@@ -886,6 +938,27 @@ class Handler(BaseHTTPRequestHandler):
                 d = resolve(tree, sub)
                 e = report_entry(d, bootstrap=True) if d and os.path.isdir(d) else None
                 return self._json(200, e) if e else self._send(404, {"error": "no report there"})
+            if p == "/api/results":
+                return self._json(200, result_docs())
+            if p.startswith("/api/results/"):
+                name = urllib.parse.unquote(p[len("/api/results/"):])
+                try:
+                    src = read_result(name)
+                except OSError:
+                    src = None
+                if src is None:
+                    return self._send(404, {"error": "no such result"})
+                return self._send(200, render.document(src), "text/html; charset=utf-8")
+            if p == "/api/reportpage":
+                # Only a report.html from a served tree, sandboxed: the studio shows it in a frame
+                # instead of linking out to a path the browser would open from disk.
+                tree, _, sub = q.get("path", "").removeprefix("/files/").partition("/")
+                path = resolve(tree, sub)
+                if not path or os.path.basename(path) != "report.html" or not os.path.isfile(path):
+                    return self._send(404, {"error": "no report page there"})
+                with open(path, "rb") as f:
+                    body = f.read()
+                return self._send(200, body, MIME[".html"], extra={"Content-Security-Policy": "sandbox"})
             if p == "/api/markov":
                 r = run_lobiq(lobiq_args(dict(q, kind="markov")), timeout=600)
                 if r.returncode != 0:
@@ -1094,7 +1167,8 @@ def snapshot(out, demo=False):
         f.write(page)
     # /files/out/X is ../X from OUT/studio/.
     data = {"state": {"data": "snapshot", "reports": "", "bin": "snapshot", "days": [], "runs": [], "jobs": []},
-            "leaderboard": rows, "catalog": catalog(), "paper": []}
+            "leaderboard": rows, "catalog": catalog(), "paper": [], "results": result_docs(),
+            "results_html": {name: render.document(read_result(name) or "") for name in result_names()}}
     if demo:
         data["demo"] = demo_results()
         data["state"]["days"] = data["demo"]["days"]

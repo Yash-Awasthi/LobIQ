@@ -20,6 +20,7 @@
     <button data-tab="predict">Prediction</button>
     <button data-tab="models">Models</button>
     <button data-tab="analysis">Analysis</button>
+    <button data-tab="results">Results</button>
     <button data-tab="jobs">Jobs <span id="running" class="pill" hidden></span></button>
   </nav>
   <button type="button" id="theme" class="theme" title="Switch theme">Theme: auto</button>
@@ -331,6 +332,19 @@
   </div>
 </section>
 
+<section id="results" class="tab">
+  <div class="panel">
+    <div class="row between">
+      <h2>Result documents</h2>
+      <p class="muted">Rendered from <code>docs/results/*.md</code> by the studio.</p>
+    </div>
+    <div class="grid2">
+      <ul id="results-list" class="plain"></ul>
+      <div id="results-doc" class="md"></div>
+    </div>
+  </div>
+</section>
+
 <section id="jobs" class="tab">
   <div class="panel">
     <h2>Jobs</h2>
@@ -343,6 +357,8 @@
   </div>
   <div id="job-compare" class="panel" hidden></div>
 </section>
+
+<div id="report-view" class="panel" hidden></div>
 
 </main>
 <script src="static/viz.js"></script>

@@ -17,7 +17,7 @@ async function api(path, body) {
   if (SNAP) {
     SNAPDATA ??= await (await fetch('snapshot.json')).json();
     const found = !body && ({'/api/state': SNAPDATA.state, '/api/leaderboard': SNAPDATA.leaderboard, '/api/catalog': SNAPDATA.catalog,
-      '/api/paper': SNAPDATA.paper}[path]
+      '/api/paper': SNAPDATA.paper, '/api/results': SNAPDATA.results}[path]
       ?? (path.startsWith('/api/report?path=') && SNAPDATA.leaderboard.find(r => r.path === decodeURIComponent(path.slice(17)))));
     if (found) return found;
     // Markov chains and books the snapshot precomputed (server.py demo_results).
@@ -78,6 +78,7 @@ function show(tab) {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   $$('.tab').forEach(s => s.classList.toggle('on', s.id === tab));
   if (tab === 'leaderboard') loadLeaderboard();
+  if (tab === 'results') loadResults();
   if (tab === 'paper') loadPaper();
   if (tab === 'live' && STATE?.jobs.some(j => j.running && j.spec.kind === 'live')) $('#dash').src = 'http://127.0.0.1:8088/';
   history.replaceState(null, '', '#' + tab);
@@ -174,7 +175,7 @@ async function refresh() {
   $$('select[name=day]').forEach(sel => { const v = sel.value; sel.innerHTML = opts; if (v) sel.value = v; });
   $('#runs tbody').innerHTML = s.runs.map(r => `<tr><td>${esc(r.run)}</td><td>${esc(r.status)}</td>
     <td class="n ${sign(parseFloat(r.summary.ledger_pnl_usd))}">${esc(r.summary.ledger_pnl_usd ?? '–')}</td><td class="n">${esc(r.summary.orders ?? '–')}</td>
-    <td>${r.report ? `<a href="${r.report}" target="_blank">report</a>` : `<button class="link" data-review="${esc(r.run)}">review</button>`}
+    <td>${r.report ? `<button class="link" data-report="${r.report}">report</button>` : `<button class="link" data-review="${esc(r.run)}">review</button>`}
     ${r.status === 'running or stopped' ? `<button class="link danger" data-kill="${esc(r.run)}">kill</button>` : ''}</td></tr>`).join('')
     || '<tr><td colspan="5">' + LobiqUI.stateHtml('empty', 'No live runs yet.') + '</td></tr>';
   $$('[data-review]').forEach(b => b.onclick = () => runJob({kind: 'review', run: b.dataset.review}, $('#job-log')).then(() => show('jobs')));
@@ -183,7 +184,7 @@ async function refresh() {
   const row = j => `<tr><td><input type="checkbox" data-pick="${j.id}" ${PICK.has(j.id) ? 'checked' : ''} aria-label="pick run ${j.id} for comparison"></td><td>${j.id}</td><td><code>lobiq ${esc(j.args.join(' '))}</code></td>
     <td class="${j.running ? '' : j.rc === 0 ? 'pos' : 'neg'}">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'exit ' + j.rc}</td>
     <td class="n">${fmt(((j.ended || Date.now() / 1000) - j.started), 1)} s</td>
-    <td>${j.report ? `<a href="${j.report}" target="_blank">report</a> ` : ''}<button class="link" data-log="${j.id}">log</button>
+    <td>${j.report ? `<button class="link" data-report="${j.report}/report.html">report</button> ` : ''}<button class="link" data-log="${j.id}">log</button>
     ${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
   $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="6">' + LobiqUI.stateHtml('empty', 'No jobs yet.') + '</td></tr>';
   $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li>' + LobiqUI.stateHtml('empty', 'None.') + '</li>';
@@ -242,7 +243,7 @@ $('#bt-form').onsubmit = async e => {
   if (!job?.report) return;
   const lb = await api('/api/leaderboard');
   const mine = lb.filter(r => r.group === job.report || r.path === job.report);
-  $('#bt-result').innerHTML = `<p><a href="${job.report}" target="_blank">Open HTML report</a></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
+  $('#bt-result').innerHTML = `<p><button class="link" data-report="${job.report}/report.html">Open HTML report</button></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
   bindRows($('#bt-result'), mine);
   LobiqTables.enhanceAll($('#bt-result'));
 };
@@ -337,7 +338,7 @@ async function detail(r) {
   const el = $('#detail');
   el.hidden = false;
   el.innerHTML = `<div class="row between"><h2>${esc(full.strategy)} on ${esc(full.symbol)} · ${esc(full.label)}</h2>
-    <a href="${full.path}/report.html" target="_blank">HTML report</a></div>
+    <button class="link" data-report="${full.path}/report.html">HTML report</button></div>
     <div class="cards">${card('PnL', fmt(+s.total_usd) + ' USD', sign(+s.total_usd))}${card('Spread captured', fmt(+s.spread_usd))}
     ${card('Inventory PnL', fmt(+s.inventory_usd))}${card('Fees net of rebates', fmt(+s.fees_usd))}${card('Adverse selection', fmt(+s.adverse_usd))}
     ${card('Sharpe, annualised', fmt(full.sharpe_annual))}${card('PSR (SR&gt;0)', fmt(full.psr, 3))}
@@ -390,6 +391,54 @@ $('#book-play').onclick = () => {
 
 // Analysis tools print Markdown; viz.js turns it into tables and the charts that read them.
 const markdown = src => vizRender(src);
+
+// Report HTML is served by the studio and shown in a sandboxed frame, not opened from a disk path.
+function showReport(path) {
+  if (SNAP) return window.open(path, '_blank');
+  const el = $('#report-view');
+  el.hidden = false;
+  el.innerHTML = `<div class="row between"><h2>HTML report</h2><button type="button" class="link" id="report-close">Close</button></div>
+    <iframe title="HTML report" sandbox src="/api/reportpage?path=${encodeURIComponent(path)}"></iframe>`;
+  $('#report-close').onclick = () => { el.hidden = true; el.innerHTML = ''; };
+  el.scrollIntoView({block: 'start', behavior: 'smooth'});
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-report]');
+  if (b) showReport(b.dataset.report);
+});
+
+// docs/results, rendered server-side from the repository's markdown.
+let RESULT_SHOWN = false;
+async function loadResults() {
+  const list = await api('/api/results').catch(() => []);
+  $('#results-list').innerHTML = list.length ? list.map(d => `<li><button class="link" data-result="${esc(d.name)}">${esc(d.title || d.name)}</button>
+    <div class="muted">${esc(d.summary || '')}</div></li>`).join('')
+    : LobiqUI.stateHtml('empty', 'No result documents.');
+  if (list.length && !RESULT_SHOWN) { RESULT_SHOWN = true; openResult(list[0].name); }
+}
+async function openResult(name) {
+  const el = $('#results-doc');
+  el.innerHTML = LobiqUI.stateHtml('loading', 'Rendering ' + name + '...');
+  try {
+    let html;
+    if (SNAP) {
+      await api('/api/results');
+      html = SNAPDATA.results_html?.[name];
+    } else {
+      const r = await fetch('/api/results/' + encodeURIComponent(name));
+      if (!r.ok) throw new Error(r.statusText);
+      html = await r.text();
+    }
+    el.innerHTML = html || LobiqUI.stateHtml('empty', 'Not in this snapshot.');
+  } catch (e) {
+    el.innerHTML = LobiqUI.stateHtml('error', e.message);
+  }
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('[data-result]');
+  if (b) openResult(b.dataset.result);
+});
+
 function syncAnalysis() {
   const k = $('#an-form [name=kind]').value;
   $$('#an-form [data-for]').forEach(l => l.hidden = !l.dataset.for.split(' ').includes(k));
@@ -438,7 +487,7 @@ async function loadPaper() {
   const list = await api('/api/paper').catch(() => []);
   $('#paper-list').innerHTML = list.length ? `<table><thead><tr><th>Replay</th>${PAPER_KEYS.map(([k, h]) => `<th class="${k === 'kill' ? '' : 'n'}">${h}</th>`).join('')}<th></th></tr></thead><tbody>
     ${list.map(r => `<tr><td>${esc(r.name)}</td>${PAPER_KEYS.map(([k]) => `<td class="${k === 'kill' ? '' : 'n '}${k === 'ledger_pnl_usd' ? sign(parseFloat(r.summary[k])) : ''}">${esc(r.summary[k] ?? '–')}</td>`).join('')}
-    <td>${r.report ? `<a href="${r.report}" target="_blank">report</a>` : ''}</td></tr>`).join('')}</tbody></table>`
+    <td>${r.report ? `<button class="link" data-report="${r.report}">report</button>` : ''}</td></tr>`).join('')}</tbody></table>`
     : LobiqUI.stateHtml('empty', 'No paper replays yet.');
   LobiqTables.enhanceAll($('#paper-list'));
 }
@@ -452,7 +501,7 @@ $('#paper-form').onsubmit = async e => {
   await loadPaper();
   const name = job.report?.split('/').filter(Boolean).at(-1);
   const mine = (await api('/api/paper').catch(() => [])).find(r => r.name === name);
-  if (mine) $('#paper-result').innerHTML = paperCards(mine.summary) + `<p><a href="${mine.report}" target="_blank">Open the HTML report</a>: PnL over time, latency per stage, every arbitrage window.</p>`;
+  if (mine) $('#paper-result').innerHTML = paperCards(mine.summary) + `<p><button class="link" data-report="${mine.report}">Open the HTML report</button>: PnL over time, latency per stage, every arbitrage window.</p>`;
 };
 
 // Markov chain of the book: P(next move up) per state as a heat map and the state graph.

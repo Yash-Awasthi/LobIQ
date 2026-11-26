@@ -496,7 +496,8 @@ the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4
       verified-here: `python studio/test_studio.py Restart.test_queue_survives_a_restart` -> queue durability ok: 2 runs with progress, 1 cancelled, 2 indexed, restart kept both ids and reports, next id higher, corrupt index renamed
 - [x] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
       verified-here: node studio/test_compare.mjs -> compare ok: two columns, differing parameters marked, throughput only from recorded elapsed time
-- [ ] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
+- [x] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
+      verified-here: `py -3 studio/test_results.py` -> `OK: 17 docs/results/*.md rendered, each title an <h1>, table cells <td>, traversal refused, report.html served as sandboxed text/html`
 - [ ] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
 - [ ] Export a run bundle (params + log + report + hash) for sharing. `[W]`
 
