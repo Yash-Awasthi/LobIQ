@@ -12,6 +12,7 @@ whether or not the engine reads them. 12 observations, one per step, then the su
 """
 
 import json
+import os
 import sys
 
 MID = 200000.0  # ticks, 1 tick = 1e-4 USD, so $20.0000
@@ -56,6 +57,21 @@ def main(argv):
                        ("inventory", str(inventory))):
         print(f"{key}\t{value}", flush=True)
     return 0
+
+
+def install(bin_dir):
+    """An `itch_backtest` in bin_dir that starts this script: a .cmd on Windows, a shebang on POSIX."""
+    here = os.path.abspath(__file__)
+    if os.name == "nt":
+        path = os.path.join(bin_dir, "itch_backtest.cmd")
+        with open(path, "w", encoding="utf-8", newline="\r\n") as f:
+            f.write('@"%s" "%s" %%*\r\n' % (sys.executable, here))
+    else:
+        path = os.path.join(bin_dir, "itch_backtest")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, here))
+        os.chmod(path, 0o755)
+    return path
 
 
 if __name__ == "__main__":

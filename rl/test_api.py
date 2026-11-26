@@ -13,22 +13,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lobiq_env import ACTION_SPACE, OBSERVATION_SPACE, LobiqEnv  # noqa: E402
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FIXTURE = os.path.join(HERE, "fixture_itch_backtest.py")
-
-
-def shim(bin_dir):
-    """An `itch_backtest` the environment can start: a .cmd on Windows, a shebang script elsewhere."""
-    if os.name == "nt":
-        path = os.path.join(bin_dir, "itch_backtest.cmd")
-        with open(path, "w", encoding="utf-8", newline="\r\n") as f:
-            f.write('@"%s" "%s" %%*\r\n' % (sys.executable, FIXTURE))
-    else:
-        path = os.path.join(bin_dir, "itch_backtest")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, FIXTURE))
-        os.chmod(path, 0o755)
-    return path
+from fixture_itch_backtest import install  # noqa: E402
 
 
 def main():
@@ -54,7 +39,7 @@ def main():
     assert first != ACTION_SPACE.sample(), "a different seed gives a different sample"
 
     with tempfile.TemporaryDirectory() as tmp:
-        shim(tmp)
+        install(tmp)
         env = LobiqEnv("no-store-the-fixture-never-reads", "QRSIM", step_ms=1000, bin_dir=tmp,
                        params=["maker_rebate=2000", "taker_fee=3000"])
         assert env.metadata["render_modes"] == []

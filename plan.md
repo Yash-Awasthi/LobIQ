@@ -518,7 +518,11 @@ and undocumented. That is a capability nobody can use.
       24 fills, rewards sum to 0.240000 = total_usd 0.240000`, the engine being
       `rl/fixture_itch_backtest.py`; `bash scripts/check_links.sh` -> every relative link resolves.
 - [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
-- [ ] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
+- [x] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
+      verified-here: `python rl/test_baselines.py` -> `rl baselines ok: twap 0.240000 USD, pov 0.120000
+      USD, random 0.029300 USD over 13 steps; the rewards sum to each total; episode.json is current`;
+      `python rl/record_episode.py --check --fixture --policy twap` -> `matches a fresh twap episode`.
+      The record is the fixture engine's, which docs/RL.md states; the same command takes a stored day.
 - [x] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
       verified-here: bash scripts/check_links.sh -> every relative link resolves, exit 0; bash scripts/docs_index.sh --check -> every row current, exit 0
 

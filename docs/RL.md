@@ -79,6 +79,38 @@ One episode is one stored day. Observations arrive once per `step_ms` of market 
 ends when the replay of that day ends and the backtester writes its summary. There is no fixed numbe
 of steps to reach from the environment's side, and no episode spans more than one day.
 
+## Baselines
+
+`rl/baselines.py` holds three schedules, so an episode's reward can be read against something that
+does not learn. Each quotes through the same action space and stops adding on a side once
+`max_inventory` shares are held (500 by default):
+
+| policy | action every step |
+|---|---|
+| `random` | uniform offsets 0-2 ticks and a size from 1 to `max_size`, seeded |
+| `twap` | the same `size` on both sides at the touch: a time-weighted quote |
+| `pov` | `participation` of the thinner side's resting size, capped by `max_size` |
+
+`pov` is participation of the visible touch, not of the day's traded volume: the observation carries
+the shares at the best bid and ask and nothing else.
+
+`rl/record_episode.py` writes one episode as JSON (`rl/episode.json` is the committed one) with the
+policy, the engine, the seed, the parameters, one row per step (`t`, `mid`, `inventory`, `pnl`,
+`reward`) and the actions, so the reward scale is a file and not a claim. `--check` recomputes the
+episode and fails on any difference, which keeps the file tied to the code that produced it.
+
+The committed episode comes from `rl/fixture_itch_backtest.py`, the stand-in engine, because the C++
+tools cannot be built on this machine. It shows the units a learner sees -- 0.00 to 0.02 USD per step,
+0.03 (random) to 0.24 (twap) USD over the episode -- and it is not a market result. The same command
+pointed at a stored day and built tools (`python rl/record_episode.py --bin build/release/apps
+--policy twap ~/data/store-S121025-v50 INTC`) writes numbers that are.
+
+| policy | total USD, fixture episode | fills |
+|---|---|---|
+| twap, size 100 | 0.240000 | 24 |
+| pov, participation 0.1 | 0.120000 | 24 |
+| random, size 1-100 | 0.029300 | 6 |
+
 ## What is deliberately excluded
 
 - Live order entry. Decision D1 in [DECISIONS.md](exec/DECISIONS.md) is "never": no live venue, no
@@ -103,6 +135,14 @@ with 24 fills, that `truncated` is never true, and that the rewards add up to th
 `total_usd`. `python rl/test_api.py` prints
 `rl api ok: 9 observation keys, action_space refuses, 13 steps, 24 fills, rewards sum to 0.240000 =
 total_usd 0.240000`.
+
+`rl/test_baselines.py` proves the baselines and the record: an unknown policy name is refused, the
+ten-tick offset refused, the withdrawn side at the inventory cap, `pov` at 10 % of a 500-share
+touch and at its own ceiling, one seed giving one random sequence and another seed another, every
+action inside `action_space`, the three totals above from the fixture engine, each policy's rewards
+summing to its own total, and `rl/episode.json` equal to a fresh record.
+`python rl/test_baselines.py` prints `rl baselines ok: twap 0.240000 USD, pov 0.120000 USD, random
+0.029300 USD over 13 steps; the rewards sum to each total; episode.json is current`.
 
 `rl/test_env.py` is the end-to-end check against the real engine. It builds a synthetic day by piping
 `gen_day 7 60` into `ingest`, asserts the observation keys are a superset of `{t, mid, bid, ask,
