@@ -1,9 +1,11 @@
 #include "exec/ledger.hpp"
+#include "exec/risk.hpp"
 
 #include <gtest/gtest.h>
 #include <rapidcheck.h>
 #include <rapidcheck/gtest.h>
 
+#include <limits>
 #include <vector>
 
 using namespace lobiq::exec;
@@ -127,6 +129,41 @@ TEST(Ledger, CapitalTimeAddsLockedMoneyTimesDuration) {
     l.fill(1, 0, Side::Buy, 5000, 100 * kShare, 0);  // 50 USD in the position
     l.tick(86'400'000'000'000);                      // one day later
     EXPECT_DOUBLE_EQ(l.capital_usd_days(), 50.0);
+}
+
+// Usd is 1e-10 USD (exec/types.hpp:15) and the documented desk capital ceiling is kMaxUsd =
+// 10,000,000 USD (pm/config.hpp:45, the upper clamp for the capital key at pm/config.hpp:67).
+// One day of that much locked money is 1e17 * 8.64e13 = 8.64e30, past int64 (9.22e18), so
+// capital_ns_ is __int128 (exec/ledger.hpp:199) and tick widens before multiplying (line 107).
+TEST(Ledger, CapitalTimeAtTheDocumentedCapitalCeilingNeedsMoreThan64Bits) {
+    constexpr Usd kCapital = 10'000'000 * kDollar;  // 1e17 in 1e-10 USD
+    constexpr Ns kDay = 86'400'000'000'000;
+    Ledger l(kCapital);
+    l.reserve_cash(kCapital);
+    l.tick(0);
+    l.tick(kDay);
+    EXPECT_DOUBLE_EQ(l.capital_usd_days(), 10'000'000.0);
+}
+
+// The documented order domain: Px on the 1e-4 USD grid from 0 to $1 (exec/types.hpp:13-18; the
+// parser rejects anything above 1.0000, pm/book.hpp:28) and Qty up to RiskLimits::max_order_qty =
+// 100'000 shares (exec/risk.hpp:24, enforced at exec/risk.hpp:188). The product is at most
+// 10'000 * 1e11 = 1e15 units of 1e-10 USD, 9223x inside int64 (9.22e18), so one fill's money is
+// exact: no rounding, and no intermediate narrower than the result.
+RC_GTEST_PROP(Ledger, NotionalIsExactOverTheDocumentedOrderRange, ()) {
+    const RiskLimits limits{};
+    const Px p = *rc::gen::inRange<Px>(0, kPxOne + 1);
+    const Qty q = *rc::gen::inRange<Qty>(0, limits.max_order_qty + 1);
+    const __int128 exact = static_cast<__int128>(p) * static_cast<__int128>(q);
+    RC_ASSERT(exact <= std::numeric_limits<Usd>::max());
+    RC_ASSERT(static_cast<__int128>(notional(p, q)) == exact);
+    if (p > 0) {  // every unit survives: the size divides back out of the product
+        RC_ASSERT(notional(p, q) % p == 0);
+        RC_ASSERT(notional(p, q) / p == q);
+    }
+    // Splitting the size and adding the parts is the same money.
+    const Qty half = q / 2;
+    RC_ASSERT(notional(p, q) == notional(p, half) + notional(p, q - half));
 }
 
 // Random operations against an independent cash count: the identity holds after every step and

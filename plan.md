@@ -569,8 +569,10 @@ and undocumented. That is a capability nobody can use.
       verified-here: /build/fault/tests/lobiq_tests --gtest_filter='OmsFault*' -> [  PASSED  ] 6 tests.
 - [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
       reconcile to the last unit. `[D]`
-- [ ] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
+- [x] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
       accumulators use `__int128` where they can exceed it. `[D]`
+      verified-here: `cmake --build /build/prop -j2 --target lobiq_tests && /build/prop/tests/lobiq_tests --gtest_filter='Ledger.NotionalIsExactOverTheDocumentedOrderRange:Ledger.CapitalTimeAtTheDocumentedCapitalCeilingNeedsMoreThan64Bits'` -> `[  PASSED  ] 2 tests.`
+      audit: one fill is at most 10000 x 100000 shares = 1e15 of int64 9.22e18 (9223x headroom); cash, cost and fees stay inside the RiskLimits caps; capital_ns_ was already __int128, so no other accumulator was widened.
 - [x] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
       documented as unsupported. `[D]`
       verified-here: bash scripts/docs_index.sh --check -> docs_index: 13 files, every row current; bash scripts/check_links.sh -> check_links: every relative link resolves; the formats and the call sites are tabulated in docs/exec/ENDIAN.md
