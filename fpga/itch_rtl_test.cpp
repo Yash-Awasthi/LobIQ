@@ -1,5 +1,7 @@
 // Runs the Verilated itch_parser on a BinaryFILE stream and checks every message it emits
 // against lobiq::itch::dispatch, plus the per-type counters against the number of messages fed.
+// It also reports throughput in frames per cycle over the full-rate random stream and the
+// frame latency in cycles, both at a nominal clock recorded in docs/results/rtl-throughput.md.
 // Usage: itch_rtl_test [file]; without a file, one message of every type then a random stream.
 
 #include <algorithm>
@@ -171,11 +173,16 @@ static std::vector<std::uint8_t> stream_of_every_type() {
 
 struct Result {
     std::size_t frames = 0, ok = 0, cycles = 0, stalls = 0, lat_min = ~std::size_t{0}, lat_max = 0;
+    std::uint64_t lat_sum = 0;
     std::array<std::uint32_t, 24> counts{};
-    std::uint32_t types_seen = 0;
+    std::uint32_t types_seen = 0, types_mixed = 0;
     bool pass = true;
+    double lat_mean() const { return ok ? double(lat_sum) / double(ok) : 0.0; }
 };
 
+// Latency: r.cycles counts rising edges driven since reset. taken[i] is the edge at which the
+// accepted bytes first covered frame i's last byte; the decoded fields are read after the edge
+// where out_valid is high, so the sample is out_valid_edge - last_byte_edge.
 // gaps: random beat sizes and idle cycles; otherwise 8 bytes offered every clock.
 static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t seed) {
     std::vector<Msg> want;
@@ -261,6 +268,7 @@ static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t s
         if (m.status == 0) {  // oversized frames are reported before their last byte arrives
             const std::size_t lat = r.cycles - taken[got];
             r.lat_min = std::min(r.lat_min, lat), r.lat_max = std::max(r.lat_max, lat);
+            r.lat_sum += lat;
         }
         ++got;
     }
@@ -271,6 +279,8 @@ static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t s
 
     for (int i = 0; i < 24; ++i) r.counts[i] = top.out_counts[i];
     r.types_seen = top.out_types_seen;
+    for (int i = 1; i < 24; ++i)
+        if (fed[i] != 0) ++r.types_mixed;
     for (int i = 0; i < 24; ++i) {
         if (r.counts[i] != fed[i]) {
             if (i)
@@ -345,12 +355,25 @@ int main(int argc, char** argv) {
     } else {
         s = random_stream(200'000, 1);
     }
+    Result full;
     for (const bool gaps : {true, false}) {
         const Result r = run(s, gaps, 2);
         std::printf("%s: frames %zu ok %zu, %zu bytes in %zu cycles (%.2f B/cycle), stalls %zu, latency %zu-%zu cycles, %s\n",
                     gaps ? "random beats" : "full rate", r.frames, r.ok, s.size(), r.cycles,
                     double(s.size()) / double(r.cycles), r.stalls, r.lat_min, r.lat_max, r.pass ? "match" : "MISMATCH");
         pass = pass && r.pass;
+        if (!gaps) full = r;
     }
+
+    // Nominal clock: 4.0 ns, 250 MHz. The stream offers 8 bytes per beat with no idle cycles;
+    // in_ready is the only backpressure and stays high when no frame exceeds 51 bytes in flight.
+    constexpr double kPeriodNs = 4.0;
+    const double frames_per_cycle = full.cycles ? double(full.frames) / double(full.cycles) : 0.0;
+    std::printf("throughput: %zu frames, %u/%d types mixed, 8-byte beats every clock, %zu in_ready stall cycles, "
+                "%zu cycles -> %.4f frames/cycle, %.1f Mframes/s at 250 MHz (%.1f ns period)\n",
+                full.frames, full.types_mixed, kTypeCount, full.stalls, full.cycles, frames_per_cycle,
+                frames_per_cycle * 1e9 / kPeriodNs / 1e6, kPeriodNs);
+    std::printf("latency: last accepted byte to out_valid high, %zu well-formed frames, min %zu mean %.3f max %zu cycles\n",
+                full.ok, full.lat_min, full.lat_mean(), full.lat_max);
     return pass ? 0 : 1;
 }
