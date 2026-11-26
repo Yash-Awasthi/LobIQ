@@ -13,6 +13,23 @@
 
 namespace lobiq::exec {
 
+class Oms;
+// Defined in exec/invariants.hpp, which this file includes at its end: the checker needs the complete
+// Oms, while the transition methods below need only the declaration to call it.
+inline void assert_invariants(const Oms&, const Ledger&, const char* file, int line);
+
+}  // namespace lobiq::exec
+
+// Debug builds reconcile the OMS and the ledger after every transition; a Release build carries no
+// checker call and no checker symbol.
+#ifndef NDEBUG
+#define LOBIQ_ASSERT_INVARIANTS(oms, ledger) ::lobiq::exec::assert_invariants((oms), (ledger), __FILE__, __LINE__)
+#else
+#define LOBIQ_ASSERT_INVARIANTS(oms, ledger) ((void)0)
+#endif
+
+namespace lobiq::exec {
+
 enum class OrdState : std::uint8_t { PendingNew, Live, Partial, PendingCancel, Filled, Cancelled, Rejected, Expired, Unknown };
 constexpr bool terminal(OrdState s) {
     return s == OrdState::Filled || s == OrdState::Cancelled || s == OrdState::Rejected || s == OrdState::Expired;
@@ -47,6 +64,7 @@ class Oms {
 
     void ensure(std::uint32_t tokens) {
         if (tokens > unknown_.size()) unknown_.resize(tokens, 0);
+        if (tokens > totals_.size()) totals_.resize(tokens);
     }
 
     // Risk check, reservation and the New request. Returns the client id, or 0 with `why` set.
@@ -75,6 +93,7 @@ class Oms {
         index_.insert(seq_of(o.cl_id), i);
         ++open_;
         sink(VenueReq{VenueReq::New, in.side, in.tif, in.post_only, in.token, in.px, in.qty, o.cl_id});
+        LOBIQ_ASSERT_INVARIANTS(*this, ledger_);
         return o.cl_id;
     }
 
@@ -87,6 +106,7 @@ class Oms {
         o->state = OrdState::PendingCancel;
         o->deadline = now + cfg_.cancel_timeout;
         sink(VenueReq{VenueReq::Cancel, o->in.side, o->in.tif, false, o->in.token, o->in.px, o->in.qty, cl});
+        LOBIQ_ASSERT_INVARIANTS(*this, ledger_);
         return true;
     }
 
@@ -99,15 +119,26 @@ class Oms {
             if (o.state != OrdState::Unknown) o.state = OrdState::PendingCancel, o.deadline = now + cfg_.cancel_timeout;
             sink(VenueReq{VenueReq::Cancel, o.in.side, o.in.tif, false, o.in.token, o.in.px, o.in.qty, o.cl_id});
         }
+        LOBIQ_ASSERT_INVARIANTS(*this, ledger_);
     }
 
     // Applies a venue report. The listener gets (order, event, fill qty, fill px).
     template <class Listener>
     void on_report(const VenueRpt& r, Ns now, Listener&& on) {
+        apply_report(r, now, on);
+        LOBIQ_ASSERT_INVARIANTS(*this, ledger_);  // after the transition, whichever report it was
+    }
+
+   private:
+    template <class Listener>
+    void apply_report(const VenueRpt& r, Ns now, Listener&& on) {
         if (r.kind == VenueRpt::Settled || r.kind == VenueRpt::SettleFailed) {
-            const bool ok = r.kind == VenueRpt::Settled ? ledger_.settled(r.fill_id) : ledger_.failed(r.fill_id);
+            const Ledger::Fill* pf = ledger_.pending(r.fill_id);
+            const bool passed = r.kind == VenueRpt::Settled;
+            const bool ok = passed ? ledger_.settled(r.fill_id) : ledger_.failed(r.fill_id);
             if (!ok) return void(++orphan_settlements_);  // duplicate, or a fill report we never got
-            if (r.kind == VenueRpt::SettleFailed) ++settle_failed_;
+            if (pf) note_settle(*pf, passed);
+            if (!passed) ++settle_failed_;
             return;
         }
         Order* o = find(r.cl_id);
@@ -139,6 +170,7 @@ class Oms {
                     remember(*o, r.fill_id);
                     o->cum += r.qty;
                     ledger_.fill(r.fill_id, o->in.token, o->in.side, r.px, r.qty, r.fee);
+                    note_fill(o->in.token, o->in.side, r.px, r.qty, r.fee);
                     ++late_fills_;
                     on(*o, OrdEvent::Fill, r.qty, r.px);
                     return;
@@ -188,6 +220,7 @@ class Oms {
         }
     }
 
+   public:
     // Timeouts: an order with no ack or no cancel answer in time becomes Unknown, its token is
     // frozen, and the venue is asked for its status. Finished orders past keep_done are freed.
     template <class Sink>
@@ -206,12 +239,26 @@ class Oms {
                 sink(VenueReq{VenueReq::Status, o.in.side, o.in.tif, false, o.in.token, o.in.px, o.in.qty, o.cl_id});
             }
         }
+        LOBIQ_ASSERT_INVARIANTS(*this, ledger_);
     }
 
     const Order* order(std::uint64_t cl) const {
         const std::uint32_t i = index_.find(seq_of(cl));
         return i == book::kNoOrder ? nullptr : &orders_[i];
     }
+    // Signed totals of what this OMS has sent to the ledger, and the part of it still settling. The
+    // invariant checker rebuilds the ledger's expected position, cash and fees from these.
+    struct Totals {
+        Qty matched = 0;   // shares, buys positive
+        Usd notional = 0;  // signed cash value of those fills, before fees
+        Usd fee = 0;       // fees charged on them
+        Qty pending = 0;   // matched shares whose settlement is still unanswered, same sign
+    };
+    Totals totals(std::uint32_t t) const { return t < totals_.size() ? totals_[t] : Totals{}; }
+    std::uint32_t token_count() const { return static_cast<std::uint32_t>(totals_.size()); }
+    const Pool<Order>& orders() const { return orders_; }
+    std::uint32_t order_slots() const { return used_; }
+    const Exposure& exposure() const { return exp_; }
     bool frozen(std::uint32_t t) const { return unknown_[t] > 0; }
     std::uint32_t open_orders() const { return open_; }
     std::uint64_t illegal_count() const { return illegal_; }
@@ -286,6 +333,30 @@ class Oms {
         exp_.on_reduce(o.in, r.qty);
         o.cum += r.qty;
         ledger_.fill(r.fill_id, o.in.token, o.in.side, r.px, r.qty, r.fee);
+        note_fill(o.in.token, o.in.side, r.px, r.qty, r.fee);
+    }
+
+    // What this OMS has sent to the ledger, kept as the reference the invariant checker reconciles
+    // against. A settlement removes the fill from `pending`; a failed one also undoes it, because
+    // Ledger::failed books the opposite fill (a resolved market's payout is outside the OMS's view).
+    void note_fill(std::uint32_t t, Side s, Px px, Qty q, Usd fee) {
+        if (t >= totals_.size()) return;
+        const std::int64_t sign = s == Side::Buy ? 1 : -1;
+        Totals& x = totals_[t];
+        x.matched += sign * q;
+        x.notional += sign * notional(px, q);
+        x.fee += fee;
+        x.pending += sign * q;
+    }
+    void note_settle(const Ledger::Fill& f, bool settled) {
+        if (f.token >= totals_.size()) return;
+        Totals& x = totals_[f.token];
+        const std::int64_t sign = f.side == Side::Buy ? 1 : -1;
+        x.pending -= sign * f.qty;
+        if (settled) return;
+        x.matched -= sign * f.qty;
+        x.notional -= sign * notional(f.px, f.qty);
+        x.fee -= f.fee;
     }
 
     void finish(Order& o, OrdState s, Ns now) {
@@ -322,6 +393,7 @@ class Oms {
     Pool<FillId> fill_ids_;
     std::uint32_t used_fill_ = 0, free_fill_ = book::kNoOrder;
     std::vector<std::uint32_t> unknown_;  // Unknown orders per token
+    std::vector<Totals> totals_;          // what this OMS sent to the ledger, per token (invariant checker)
     std::uint32_t used_ = 0, free_ = book::kNoOrder, open_ = 0;
     std::pair<std::uint8_t, std::uint8_t> first_illegal_{0, 0};
     std::uint8_t last_kind_ = 0, last_state_ = 0;
@@ -330,3 +402,7 @@ class Oms {
 };
 
 }  // namespace lobiq::exec
+
+// The checker itself, after the class it takes: invariants.hpp includes this header when it is the
+// one included first, so both orders work.
+#include "exec/invariants.hpp"

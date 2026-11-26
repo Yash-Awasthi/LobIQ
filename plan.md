@@ -570,8 +570,9 @@ and undocumented. That is a capability nobody can use.
 - [x] Fault-injection as a *test*, not a script: drop ack, drop fill, duplicate, disconnect, failed
       settlement — each asserting the recovery path and the kill-switch behaviour. `[D]`
       verified-here: /build/fault/tests/lobiq_tests --gtest_filter='OmsFault*' -> [  PASSED  ] 6 tests.
-- [ ] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
+- [x] Debug-build invariant checker on every transition: positions, cash, fees, matched vs confirmed
       reconcile to the last unit. `[D]`
+      verified-here: /build/inv/tests/lobiq_tests --gtest_filter='OmsInvariants*' -> [  PASSED  ] 2 tests.
 - [x] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
       accumulators use `__int128` where they can exceed it. `[D]`
       verified-here: `cmake --build /build/prop -j2 --target lobiq_tests && /build/prop/tests/lobiq_tests --gtest_filter='Ledger.NotionalIsExactOverTheDocumentedOrderRange:Ledger.CapitalTimeAtTheDocumentedCapitalCeilingNeedsMoreThan64Bits'` -> `[  PASSED  ] 2 tests.`
