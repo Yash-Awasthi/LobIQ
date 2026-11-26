@@ -557,7 +557,8 @@ and undocumented. That is a capability nobody can use.
 - [ ] Where latency is spent: parse, book update, signal, OMS, SimVenue — one histogram per stage. `[D]`
 - [ ] Jitter: p99.9 and max per stage on a pinned core, turbo off, with the measurement floor of the
       machine stated. `[D]`
-- [ ] Cache and TLB cost of a second symbol on the same thread. `[D]`
+- [x] Cache and TLB cost of a second symbol on the same thread. `[D]`
+      verified-here: scripts/cache_sim.sh /build/release in lq (valgrind-3.22.0) -> | two symbols (QRSIM + IDXSIM index) | 2478551817 | 0.4% | 0.0% | 2.5664 | 307084086 | 40.900 | 5.0% | 375561 |
 - [ ] PGO stability: three PGO builds from three different days, spread of hot-path instruction
       counts published. `[D]`
 
