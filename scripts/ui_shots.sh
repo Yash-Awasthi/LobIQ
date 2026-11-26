@@ -81,7 +81,7 @@ if [ "$mode" = --check ]; then
       echo "ui_shots: $page-$vw.png is ${gw}x${gh}, manifest says ${pw}x${ph}" >&2; bad=1
     fi
     if [ "$gw" != "$vw" ]; then echo "ui_shots: $page-$vw.png width $gw, want viewport $vw" >&2; bad=1; fi
-    if [ "$ph" -lt 400 ]; then echo "ui_shots: $page-$vw.png height $ph looks wrong" >&2; bad=1; fi
+    if [ "$gh" -lt 400 ]; then echo "ui_shots: $page-$vw.png height $gh looks wrong" >&2; bad=1; fi
   done < "$DEST/manifest.tsv"
   want=$(( $(echo $PAGES | wc -w) * $(echo $WIDTHS | wc -w) ))
   if [ "$n" != "$want" ]; then echo "ui_shots: manifest has $n rows, want $want" >&2; bad=1; fi
@@ -105,7 +105,6 @@ command -v curl >/dev/null 2>&1 || die "curl is required to wait for the preview
 command -v timeout >/dev/null 2>&1 || die "timeout is required to bound each Chrome run"
 [ -n "$CHROME" ] || die "CHROME_BIN is not set; source .fleet/env.sh first"
 [ -x "$CHROME" ] || die "CHROME_BIN is not executable ($CHROME)"
-CHROME_WIN=$(cygpath -w "$CHROME")
 
 WORK=$(mktemp -d) || die "could not create a temp snapshot directory"
 SRV=
@@ -191,13 +190,13 @@ for page in $PAGES; do
     for attempt in 1 2 3; do
       prof="$WORK/prof-$page-$w-$attempt"
       log="$WORK/chrome-$page-$w-$attempt.log"
-      rm -rf "$prof"
+      rm -rf "$prof" 2>/dev/null || warn "could not clear the old profile $prof"
+      crc=0
       timeout 90 "$CHROME" --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
         --disable-dev-shm-usage --virtual-time-budget=5000 \
         --user-data-dir="$(cygpath -w "$prof")" --window-size="$w,$HEIGHT" \
         --screenshot="$winf" "http://127.0.0.1:$PORT/index.html#$page" \
-        >"$log" 2>&1
-      crc=$?
+        >"$log" 2>&1 || crc=$?
       for i in $(seq 1 40); do
         if png_ok "$f"; then done_ok=1; break; fi
         sleep 0.25
