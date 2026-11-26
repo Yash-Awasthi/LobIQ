@@ -562,8 +562,9 @@ and undocumented. That is a capability nobody can use.
       reconcile to the last unit. `[D]`
 - [ ] Arithmetic proof by property test: `Px × Qty` is exact over the documented range,
       accumulators use `__int128` where they can exceed it. `[D]`
-- [ ] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
+- [x] Endianness and alignment: the on-disk formats read identically under qemu big-endian, or are
       documented as unsupported. `[D]`
+      verified-here: bash scripts/docs_index.sh --check -> docs_index: 13 files, every row current; bash scripts/check_links.sh -> check_links: every relative link resolves; the formats and the call sites are tabulated in docs/exec/ENDIAN.md
 
 ### M5.3 Research depth
 
