@@ -580,7 +580,11 @@ and how many are stated as a claim with a confidence label.
 Method: `design-ux` §1/§5 — screenshot every page, measure it, three candidate fixes per problem,
 score them, implement the winner, re-shoot.
 
-- [ ] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
+- [x] Baseline screenshots of every page at 360/768/1440 px into `docs/img/ui/before/`. `[D]`
+      verified-here: `bash scripts/ui_shots.sh --write` -> 30 shots (10 pages x 3 widths) against HEAD, snapshot
+      15 leaderboard rows, every PNG 1440/768/360 x 900; `bash scripts/ui_shots.sh --check` -> 30 shots, every
+      md5, size and IHDR dimension matches, exit 0, also with env -i PATH=/usr/bin:/bin (no browser, no python,
+      no data); extra-byte, IHDR-height, missing-file, extra-PNG and duplicate-row fixtures each exit 1.
 - [x] One token set (spacing, type, colour, radius); no raw hex outside it. `[D]`
       verified-here: studio/static/style.css -> one :root block holds every token (colour plus --sp-1..--sp-8, --fs-xs..--fs-xl, --lh, --r-1..--r-3); grep -cE '[#][0-9a-fA-F]+|rgba?[(]' fell 19 -> 15 and every remaining hit is a token value, the only non-token matches being the id selectors #demo and #frontier; 1440/768/360 screenshots are byte-identical before and after (62709/56497/42059 bytes each, cmp IDENTICAL).
 - [x] Loading, empty, error and running states on every page; a failed tool shows its last 50 lines
