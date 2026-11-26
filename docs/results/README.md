@@ -21,6 +21,7 @@ which rows belong here.
 | findings.md | The ledger: every number the repository asserts, with the command and commit that backs it. | measured-with-caveat |
 | gate.md | Every tool on one bounded workload, with cachegrind instructions gated in CI and wall-clock ns/event published ungated. | measured-with-caveat |
 | latency-ladder-real.md | The maker and execution latency ladders on the first 2,000,000 records of SPY on a public Nasdaq sample day: spread capture halves near 2.33 ms, shortfall is flat at 12.63-12.65 bp. | measured-with-caveat |
+| latency-stages.md | Where one SPY window's wall clock goes, in four stages: parse+book update dominates at 275 ns p50 and about 42 % of the run, and the clock floor is 28 ns. | measured-with-caveat |
 | lead-lag.md | How often one symbol's mid moves are followed within 1 s by another's, against a 2 s placebo. | measured-with-caveat |
 | latency-ladder-wide.md | The maker and execution ladders from 250 us to 500 ms on the same real-day window: maker spread capture halves near 90.5 ms, taker shortfall stays within 0.08 bp. | measured-with-caveat |
 | leader-walkforward.md | The maker's leader filter, chosen on train days and scored on test days, with paired bootstrap intervals. | measured-with-caveat |

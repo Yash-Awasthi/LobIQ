@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <mutex>
 #include <ranges>
 #include <stdexcept>
@@ -18,6 +19,7 @@
 #include "backtest_cli.hpp"
 #include "backtest/registry.hpp"
 #include "backtest/report.hpp"
+#include "backtest/stages.hpp"
 #include "data/store.hpp"
 #include "feed/itch.hpp"
 #include "core/parallel.hpp"
@@ -142,6 +144,10 @@ int usage() {
                  "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]\n"
                  "                     [--sweep key=v1,v2,... (repeatable; every combination, THREADS=N)]\n"
                  "                     [--fills FILE] [--minutes FILE] [--index SYMBOL|LOC,...]\n"
+                 "                     [--max-messages N] [--stages]\n"
+                 "  --max-messages stops after the first N records, 0 for the whole store. --stages times\n"
+                 "  each stage of the run into its own histogram and prints the table on stderr; it is\n"
+                 "  one run, so it cannot be combined with --sweep or a symbol list.\n"
                  "strategies:\n");
     for (const auto& e : backtest::strategies())
         std::fprintf(stderr, "  %-20s %s\n", (e.name + (e.takes_arg ? ":<arg>" : "")).c_str(), e.help.c_str());
@@ -162,7 +168,11 @@ int usage() {
 int main(int argc, char** argv) {
     // The same shape as every other tool: an unknown option is refused by name (scripts/apps_shape.sh).
     constexpr const char* usage_line = "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]";
-    if (!lobiq::app::known_options(argc, argv, {"--fills", "--index", "--minutes", "--report", "--sweep"}, usage_line)) return 2;
+    if (!lobiq::app::known_options(argc, argv,
+                                   {"--fills", "--index", "--minutes", "--report", "--sweep",
+                                    "--max-messages", "--stages"},
+                                   usage_line))
+        return 2;
     if (argc < 4) return usage();
     // A store that is not there is an argument error (2), not a run that failed (1).
     if (!lobiq::app::is_dir(argv[1], "usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy>"))
@@ -173,11 +183,22 @@ int main(int argc, char** argv) {
     std::vector<std::pair<std::string, std::vector<double>>> axes;
     backtest::RunSpec r;
     r.store = argv[1];
+    bool stages = false;
     for (int i = 4; i < argc; ++i) {
         const std::string a = argv[i];
-        if ((a == "--fills" || a == "--minutes" || a == "--index" || a == "--report" || a == "--sweep") && i + 1 < argc) {
+        if (a == "--stages") {
+            stages = true;
+            continue;
+        }
+        if ((a == "--fills" || a == "--minutes" || a == "--index" || a == "--report" || a == "--sweep" ||
+             a == "--max-messages") &&
+            i + 1 < argc) {
             const std::string v = argv[++i];
-            if (a == "--sweep") {
+            if (a == "--max-messages") {
+                const long long n = std::atoll(v.c_str());
+                if (n < 0) return std::fprintf(stderr, "--max-messages must be >= 0\n"), 2;
+                r.max_messages = static_cast<std::uint64_t>(n);
+            } else if (a == "--sweep") {
                 const std::size_t eq = v.find('=');
                 if (eq == std::string::npos || eq + 1 == v.size()) return usage();
                 std::vector<double> values;
@@ -223,10 +244,24 @@ int main(int argc, char** argv) {
             symbols.emplace_back(name, find_locate(r.store, name));
         }
         r.target = symbols[0].second;
+        if (stages && (!axes.empty() || symbols.size() > 1))
+            return std::fprintf(stderr, "--stages measures one run; drop --sweep and the symbol list\n"), 2;
         if (!axes.empty() || symbols.size() > 1) return sweep(*entry, r, p, axes, symbols, shown, report_dir);
+        if (r.max_messages != 0)
+            std::fprintf(stderr, "window: first %llu records of the store\n",
+                         (unsigned long long)r.max_messages);
+        // The clock floor is measured in this process, before the run it qualifies.
+        std::unique_ptr<lobiq::Histogram> floor;
+        if (stages) {
+            r.config.stages = std::make_shared<backtest::StageTimers>();
+            r.config.stages->on = true;
+            floor = std::make_unique<lobiq::Histogram>();
+            backtest::measure_clock_floor(*floor);
+        }
         const auto t0 = std::chrono::steady_clock::now();
         const backtest::Summary s = entry->run(r, p);
         const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        if (stages) backtest::print_stages(*r.config.stages, *floor, stderr);
 
         auto usd = [](std::int64_t micro) { return static_cast<double>(micro) * 1e-6; };
         std::printf("symbol\t%s\nlocate\t%u\nstrategy\t%s\n", argv[2], r.target, strategy.c_str());
