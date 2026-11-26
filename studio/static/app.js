@@ -1,4 +1,5 @@
 'use strict';
+import {chart, frame, palette, PALETTE} from './charts.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -258,21 +259,16 @@ function drawLeaderboard() {
 }
 $('#lb-best').onchange = drawLeaderboard;
 
-const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8].map(k => getComputedStyle(document.documentElement).getPropertyValue('--c' + k).trim());
 $('#lb-compare').onclick = () => {
   const runs = LB.filter(r => SEL.has(r.path) && r.curve?.length).slice(0, PALETTE.length);
   const el = $('#compare');
   if (runs.length < 2) return toast('Tick at least two runs to compare');
-  const W = 760, H = 260, P = 40, all = runs.flatMap(r => r.curve).concat(0);
-  const lo = Math.min(...all), hi = Math.max(...all), span = hi - lo || 1, n = Math.max(...runs.map(r => r.curve.length));
-  const x = i => P + i * (W - 2 * P) / n, y = v => H - P - (v - lo) / span * (H - 2 * P);
-  const paths = runs.map((r, k) => `<path d="${[0, ...r.curve].map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')}" fill="none" stroke="${PALETTE[k]}" stroke-width="1.6"/>`).join('');
+  const series = runs.map((r, k) => ({name: `${r.strategy} / ${r.symbol} / ${r.label}`, color: palette(k),
+    pts: [0, ...r.curve].map((v, i) => [i, v])}));
   el.hidden = false;
-  el.innerHTML = `<h2>Cumulative PnL by minute</h2><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="PnL curves compared">
-    <line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>${paths}
-    <text x="${P}" y="14" class="ax">${fmt(hi)} USD</text><text x="${P}" y="${H - 8}" class="ax">${fmt(lo)} USD</text>
-    <text x="${W - P}" y="${H - 8}" class="ax" text-anchor="end">${n} min</text></svg>
-    <ul class="plain legend">${runs.map((r, k) => `<li><i style="background:${PALETTE[k]}"></i>${esc(r.strategy)} · ${esc(r.symbol)} · ${esc(r.label)}:
+  el.innerHTML = `<h2>Cumulative PnL by minute</h2>${chart({label: 'PnL curves compared', series,
+    yfmt: v => fmt(v) + ' USD', xfmt: v => fmt(v, 0) + ' min'})}
+    <ul class="plain legend">${runs.map((r, k) => `<li><i style="background:${palette(k)}"></i>${esc(r.strategy)} / ${esc(r.symbol)} / ${esc(r.label)}:
     ${fmt(+r.summary.total_usd)} USD, Sharpe ${fmt(r.sharpe_annual)}, DSR ${fmt(r.dsr, 3)}</li>`).join('')}</ul>`;
   reveal(el);
 };
@@ -287,22 +283,16 @@ $('#lb-csv').onclick = () => {
   URL.revokeObjectURL(a.href);
 };
 
-// Equity curve and drawdown, inline SVG.
+// Equity curve and drawdown, through the shared chart component.
 function curve(cum) {
   if (!cum.length) return '<p class="muted">No minute PnL in this report.</p>';
-  const W = 760, H = 220, P = 36, pts = [0, ...cum];
-  const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1;
-  const x = i => P + i * (W - 2 * P) / (pts.length - 1), y = v => H - P - (v - lo) / span * (H - 2 * P);
-  let peak = 0, dd = '';
-  pts.forEach((v, i) => { peak = Math.max(peak, v); dd += `${i ? 'L' : 'M'}${x(i)},${y(peak)} `; });
-  for (let i = pts.length - 1; i >= 0; i--) dd += `L${x(i)},${y(pts[i])} `;
-  const line = pts.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="cumulative PnL by minute">
-    <path d="${dd}Z" class="dd"/><line x1="${P}" x2="${W - P}" y1="${y(0)}" y2="${y(0)}" class="zero"/>
-    <path d="${line}" class="eq"/>
-    <text x="${P}" y="14" class="ax">${fmt(hi)} USD</text><text x="${P}" y="${H - 8}" class="ax">${fmt(lo)} USD</text>
-    <text x="${W - P}" y="${H - 8}" class="ax" text-anchor="end">${pts.length - 1} min</text></svg>
-    <p class="muted">Cumulative PnL by minute; shaded: drawdown from the running peak.</p>`;
+  const pts = [0, ...cum], upper = [], lower = [];
+  let peak = 0;
+  pts.forEach((v, i) => { peak = Math.max(peak, v); upper.push([i, peak]); lower.push([i, v]); });
+  return chart({W: 760, H: 220, pad: 44, label: 'cumulative PnL by minute',
+    series: [{name: 'cumulative PnL', pts: pts.map((v, i) => [i, v]), color: palette(0)}],
+    areas: [{upper, lower, cls: 'dd'}], yfmt: v => fmt(v) + ' USD', xfmt: v => fmt(v, 0) + ' min'})
+    + '<p class="muted">Cumulative PnL by minute; shaded: drawdown from the running peak.</p>';
 }
 async function detail(r) {
   const full = await api('/api/report?path=' + encodeURIComponent(r.path));
@@ -473,9 +463,9 @@ function drawMarkov(m) {
     <title>${spreadName(Math.floor(st.id / B) + 1, S)}, bid share ${fmt(st.imb_lo, 1)}-${fmt(st.imb_hi, 1)}: P(up) ${st.p_up < 0 ? 'unknown' : fmt(st.p_up, 2)}</title></circle>`; }).join('');
   const labels = Array.from({length: S}, (_, s) => `<text x="8" y="${54 + s * 120}" class="ax">${spreadName(s + 1, S)}</text>`).join('')
     + Array.from({length: B}, (_, k) => `<text x="${60 + (k + 0.5) * cw}" y="${H - 6}" class="ax" text-anchor="middle">bid share ${fmt(k / B, 1)}-${fmt((k + 1) / B, 1)}</text>`).join('');
-  $('#mk-graph').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Markov chain state graph">
+  $('#mk-graph').innerHTML = frame({W, H, label: 'Markov chain state graph', body: `
     <defs><marker id="mk-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
-    <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>${arcs}${nodes}${labels}</svg>`;
+    <path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>${arcs}${nodes}${labels}`});
 }
 $('#mk-form').onsubmit = async e => {
   e.preventDefault();
@@ -512,12 +502,10 @@ $('#lb-frontier').onclick = () => {
   const all = pts.concat(singles);
   const minVar = all.reduce((a, b) => b.sd < a.sd ? b : a);
   const best = all.filter(p => p.sd > 0).reduce((a, b) => b.m / b.sd > a.m / a.sd ? b : a);
-  const W = 760, H = 320, P = 52;
-  const xs = all.map(p => p.sd), ys = all.map(p => p.m);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const X = v => P + (v - x0) / ((x1 - x0) || 1) * (W - 2 * P), Y = v => H - P - (v - y0) / ((y1 - y0) || 1) * (H - 2 * P);
-  const dots = pts.map(p => `<circle cx="${X(p.sd).toFixed(1)}" cy="${Y(p.m).toFixed(1)}" r="1.6" class="cloud"/>`).join('');
-  const lab = (p, text, cls) => `<circle cx="${X(p.sd)}" cy="${Y(p.m)}" r="5" class="${cls}"/><text x="${X(p.sd) + 8}" y="${Y(p.m) - 6}" class="ax">${esc(text)}</text>`;
+  const dots = pts.map(p => ({x: p.sd, y: p.m, r: 1.6, cls: 'cloud'}));
+  const marks = singles.map((p, i) => ({x: p.sd, y: p.m, label: runs[i].label, cls: 'single', color: palette(i)}))
+    .concat([{x: minVar.sd, y: minVar.m, label: 'least risk', cls: 'mark'},
+      {x: best.sd, y: best.m, label: 'best Sharpe', cls: 'mark'}]);
   const weights = p => runs.map((r, i) => p.w[i] >= 0.005 ? `${esc(r.label)} ${fmt(p.w[i] * 100, 0)}%` : '').filter(Boolean).join(', ');
   const el = $('#frontier');
   el.hidden = false;
@@ -525,12 +513,8 @@ $('#lb-frontier').onclick = () => {
     <p class="muted">Every mix of the ${n} selected runs, as shares of capital. Up is more expected PnL per day, left is
       less day-to-day risk; the upper-left edge of the cloud is the efficient frontier. Mixing runs whose PnL does not move
       together cuts risk faster than it cuts return.</p>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Markowitz efficient frontier">${dots}
-      ${singles.map((p, i) => lab(p, runs[i].label, 'single')).join('')}${lab(minVar, 'least risk', 'mark')}${lab(best, 'best Sharpe', 'mark')}
-      <text x="${W / 2}" y="${H - 10}" class="ax" text-anchor="middle">risk: standard deviation of daily PnL (USD)</text>
-      <text x="14" y="${H / 2}" class="ax" transform="rotate(-90 14 ${H / 2})" text-anchor="middle">expected daily PnL (USD)</text>
-      <text x="${P}" y="${H - P + 16}" class="ax">${fmt(x0)}</text><text x="${W - P}" y="${H - P + 16}" class="ax" text-anchor="end">${fmt(x1)}</text>
-      <text x="${P - 6}" y="${Y(y1) + 4}" class="ax" text-anchor="end">${fmt(y1)}</text><text x="${P - 6}" y="${Y(y0) + 4}" class="ax" text-anchor="end">${fmt(y0)}</text></svg>
+    ${chart({W: 760, H: 320, pad: 56, label: 'Markowitz efficient frontier', dots, marks,
+      xlab: 'risk: standard deviation of daily PnL (USD)', ylab: 'expected daily PnL (USD)', xfmt: fmt, yfmt: fmt})}
     <table><thead><tr><th>Portfolio</th><th class="n">Expected PnL / day</th><th class="n">Risk / day</th><th class="n">Sharpe (ann.)</th><th>Weights</th></tr></thead><tbody>
     ${[['Best Sharpe', best], ['Least risk', minVar]].map(([k, p]) => `<tr><td>${k}</td><td class="n">${fmt(p.m)}</td><td class="n">${fmt(p.sd)}</td>
       <td class="n">${fmt(p.m / p.sd * Math.sqrt(252))}</td><td>${weights(p)}</td></tr>`).join('')}</tbody></table>
@@ -540,20 +524,11 @@ $('#lb-frontier').onclick = () => {
 };
 
 // Models tab: closed-form models from models.js, redrawn on every input.
+const short = v => Math.abs(v) >= 1e4 ? v.toExponential(1) : fmt(v, Math.abs(v) < 10 ? 2 : 0);
 function plot({series = [], dots = [], xlab = '', ylab = '', W = 520, H = 230}) {
-  const all = series.flatMap(s => s.pts).concat(dots.map(d => [d.x, d.y]));
-  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const P = 46, X = v => P + (v - x0) / ((x1 - x0) || 1) * (W - P - 12), Y = v => H - 34 - (v - y0) / ((y1 - y0) || 1) * (H - 50);
-  const path = s => `<path class="${s.cls}" d="${s.pts.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')}"/>`;
-  const legend = series.filter(s => s.label).map((s, i) => `<text x="${W - 12}" y="${14 + 14 * i}" class="ax ${s.cls}-t" text-anchor="end">${esc(s.label)}</text>`).join('');
-  const short = v => Math.abs(v) >= 1e4 ? v.toExponential(1) : fmt(v, Math.abs(v) < 10 ? 2 : 0);
-  return `<svg viewBox="0 0 ${W} ${H}" role="img">${dots.map(d => `<circle cx="${X(d.x).toFixed(1)}" cy="${Y(d.y).toFixed(1)}" r="${d.r || 2}" class="${d.cls || 'dot'}"/>`).join('')}
-    ${series.map(path).join('')}${legend}
-    <text x="${P}" y="${H - 18}" class="ax">${short(x0)}</text><text x="${W - 12}" y="${H - 18}" class="ax" text-anchor="end">${short(x1)}</text>
-    <text x="${P - 4}" y="${Y(y1) + 4}" class="ax" text-anchor="end">${short(y1)}</text><text x="${P - 4}" y="${Y(y0) + 4}" class="ax" text-anchor="end">${short(y0)}</text>
-    <text x="${(P + W) / 2}" y="${H - 4}" class="ax" text-anchor="middle">${esc(xlab)}</text>
-    <text x="10" y="${H / 2}" class="ax" text-anchor="middle" transform="rotate(-90 10 ${H / 2})">${esc(ylab)}</text></svg>`;
+  return chart({W, H, pad: 46, label: `${ylab || 'value'} by ${xlab || 'x'}`, legend: true,
+    series: series.map((s, i) => ({name: s.label, pts: s.pts, color: palette(i), dash: !!s.dash})),
+    dots, xlab, ylab, xfmt: short, yfmt: short});
 }
 const cards = (el, kv) => $('.out', el).innerHTML = kv.map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 const num = (f, n) => parseFloat(f.elements[n].value);
