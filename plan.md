@@ -492,7 +492,8 @@ Parked 2026-11-26: D13 still stands with no ADR, and rows 1, 3, 4 and 5 each nee
 route, a write or cross-restart state that read-only D13 forbids; row 2 could ship inside
 the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4.1-audit.md.
 
-- [ ] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
+- [x] Run queue: start several runs, see progress, cancel, reopen results after a restart. `[W]`
+      verified-here: `python studio/test_studio.py Restart.test_queue_survives_a_restart` -> queue durability ok: 2 runs with progress, 1 cancelled, 2 indexed, restart kept both ids and reports, next id higher, corrupt index renamed
 - [ ] Comparison view: two runs side by side — parameters, throughput, pinned totals. `[W]`
 - [ ] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
 - [ ] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`

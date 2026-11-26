@@ -78,6 +78,10 @@ SAMPLE = os.path.join(ROOT, "data", "sample", "pm-20261009T1600-20min")
 SAMPLE_CHAIN = os.path.join(ROOT, "data", "sample", "options_chain.csv")
 CHAINS = os.path.join(DATA, "options")  # option chains the studio may read: DATA/options/*.csv
 MODELS = os.path.join(REPORTS, "alpha-models")
+# Finished runs, so the queue a restarted server lists is the queue it had. A cache: nothing here is
+# required to start, and the report a record points at is only offered while the file still exists.
+INDEX = os.path.join(DATA, "studio-jobs.json")
+INDEX_TAIL = 40  # output lines kept per run; the whole log is in the report on disk
 
 
 class BadRequest(Exception):
@@ -311,6 +315,20 @@ class Job:
         with self.cond:
             self.rc, self.ended = rc, time.time()
             self.cond.notify_all()
+        save_index()
+
+    @classmethod
+    def restored(cls, rec):
+        """A finished run read back from the index: same view, no process behind it."""
+        j = cls.__new__(cls)
+        j.id, j.spec, j.args = int(rec["id"]), rec["spec"], rec["args"]
+        j.lines = [str(x) for x in rec.get("lines") or []][-INDEX_TAIL:]
+        j.rc, j.report = int(rec["rc"]), rec.get("report")
+        j.started, j.ended = float(rec["started"]), float(rec["ended"])
+        j.stop_reason = rec.get("stopped")
+        j.cond = threading.Condition()
+        j.proc = None
+        return j
 
     def view(self, tail=None):
         with self.cond:
@@ -323,6 +341,66 @@ class Job:
 
 JOBS, JOBS_LOCK, NEXT_ID = {}, threading.Lock(), [1]
 MAX_JOBS = 100
+
+
+def _job_record(job):
+    # Read fields without the job's condition: save_index holds JOBS_LOCK and the pump calls it after
+    # rc is set, so there is no reader that could see half a record.
+    return {"id": job.id, "spec": job.spec, "args": job.args, "rc": job.rc,
+            "stopped": job.stop_reason, "started": job.started, "ended": job.ended,
+            "report": job.report, "lines": job.lines[-INDEX_TAIL:]}
+
+
+def save_index():
+    """Finished runs to INDEX. Best effort: a read-only or full data directory must not stop the queue,
+    and the write is atomic so a crash mid-save leaves the previous index intact."""
+    with JOBS_LOCK:
+        recs = [_job_record(j) for j in sorted(JOBS.values(), key=lambda j: j.id) if j.rc is not None][-MAX_JOBS:]
+        tmp = INDEX + ".tmp"
+        try:
+            os.makedirs(os.path.dirname(INDEX), exist_ok=True)
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(recs, f)
+            os.replace(tmp, INDEX)
+        except OSError:
+            pass
+
+
+def load_index():
+    """Finished runs from the last server. Absent is a first start; corrupt is renamed once and the
+    server goes on with an empty queue rather than refusing to start over a cache file."""
+    try:
+        with open(INDEX, encoding="utf-8") as f:
+            recs = json.load(f)
+        if not isinstance(recs, list):
+            raise ValueError("index is not a list of runs")
+    except FileNotFoundError:
+        return
+    except (OSError, ValueError):
+        try:
+            os.replace(INDEX, INDEX + ".corrupt")
+        except OSError:
+            pass
+        return
+    found = {}
+    for rec in recs:
+        try:
+            jid, rc = int(rec["id"]), int(rec["rc"])
+            if not isinstance(rec["spec"], dict) or not isinstance(rec["args"], list):
+                continue
+            report = rec.get("report")
+            if not (isinstance(report, str) and os.path.exists(report)):
+                report = None  # the tree is gone: the run is still listed, its report is not offered
+            found[jid] = Job.restored(dict(rec, id=jid, rc=rc, report=report))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue  # one unreadable record does not cost the whole file
+    with JOBS_LOCK:
+        for jid in sorted(found)[-MAX_JOBS:]:
+            JOBS[jid] = found[jid]
+        if JOBS:  # ids only ever go up, so a new run cannot reuse a restored one
+            NEXT_ID[0] = max(JOBS) + 1
+
+
 # What the studio will run at once, and for how long. A local UI is used by one person: four runs is
 # room to start a backtest and look at a book while a replay streams, and an hour is longer than any
 # tool here takes on a stored day (a real download is the exception, and says so).
@@ -335,10 +413,15 @@ def running_jobs():
 
 
 def stop_all(reason="server stopped"):
-    """Every running job, for a shutdown or a test of one."""
+    """Every running job, for a shutdown or a test of one. Waits for each group to be reaped, so the
+    index saved next records these runs as finished instead of losing them with the process."""
     jobs = running_jobs()
     for j in jobs:
         j.terminate(reason)
+    end = time.time() + 8
+    for j in jobs:
+        while j.rc is None and time.time() < end:
+            time.sleep(0.05)
     return len(jobs)
 
 
@@ -353,6 +436,8 @@ def _reap():
 
 
 threading.Thread(target=_reap, daemon=True).start()
+
+load_index()  # the finished runs a previous server wrote, listed before the first request
 
 
 def start_job(spec):
@@ -921,6 +1006,7 @@ def main(argv=None):
         n = stop_all("studio stopped")
         if n:
             print(f"studio: stopped {n} running job{'s' if n != 1 else ''}", flush=True)
+        save_index()  # what finished, for the queue the next start lists
 
 
 if __name__ == "__main__":
