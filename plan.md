@@ -513,7 +513,10 @@ the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4
 **Why.** It works and is already tested (`RL.AgentThatJoinsIsNaive`), but it is one symbol, one day,
 and undocumented. That is a capability nobody can use.
 
-- [ ] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
+- [x] Gymnasium API surface (`reset`/`step`/spaces) without adding a dependency to the C++ build. `[W]`
+      verified-here: `python rl/test_api.py` -> `rl api ok: 9 observation keys, action_space refuses, 13 steps,
+      24 fills, rewards sum to 0.240000 = total_usd 0.240000`, the engine being
+      `rl/fixture_itch_backtest.py`; `bash scripts/check_links.sh` -> every relative link resolves.
 - [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
 - [ ] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
 - [x] `docs/RL.md`: observations, reward, episode length, and what is deliberately excluded. `[W]`
