@@ -45,7 +45,7 @@ jobs:
       - name: install pip-audit
         run: python3 -m pip install --user pip-audit
       - name: build the runtime image
-        run: docker build -t lobiq:ci .
+        run: docker build --target release --build-arg LOBIQ_COMMIT="${GITHUB_SHA::12}" -t lobiq:ci .
       - name: no finding without a decision
         run: scripts/deps_scan.sh --image lobiq:ci | tee -a "$GITHUB_STEP_SUMMARY"
       - name: no secret in the tree or in the history

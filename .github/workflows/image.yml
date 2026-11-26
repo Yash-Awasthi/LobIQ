@@ -27,7 +27,7 @@ jobs:
         run: |
           IMG=ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/lobiq
           echo "IMG=$IMG" >> "$GITHUB_ENV"
-          docker build -t "$IMG:${GITHUB_SHA::12}" .
+          docker build --target release --build-arg LOBIQ_COMMIT="${GITHUB_SHA::12}" -t "$IMG:${GITHUB_SHA::12}" .
       - name: demos in the image
         run: |
           mkdir -p out && chmod 777 out

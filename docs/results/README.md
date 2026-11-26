@@ -17,7 +17,10 @@ which rows belong here.
 |---|---|---|
 | book-models.md | Multi-level OFI, a Markov chain of the top of book and LOB-Bench realism, fitted on five Nasdaq days' mornings and scored on their afternoons. | measured |
 | cache-sim.md | Cachegrind cache and branch counters for the three hottest loops: reproducible per build, but simulated counters, not silicon. | measured-with-caveat |
+| day-stores.md | How the three public Nasdaq sample days were downloaded, checked and ingested, and the 2026-11-26 downloader defect that forced one full re-download. | measured |
+| dev-container.md | The dev image carries vcpkg, a warm ccache and a tested release tree; a fresh container reaches a green ctest in 25 s. | measured-with-caveat |
 | execution-quality.md | SEC Rule 605-style execution quality for the whole Nasdaq tape of one real day, not for our own orders. | measured-with-caveat |
+| execution-shortfall-3days.md | The same 50,000-share TWAP sale on three public Nasdaq sample days, one up window and two down, with drift measured and shortfall following its sign. | measured-with-caveat |
 | findings.md | The ledger: every number the repository asserts, with the command and commit that backs it. | measured-with-caveat |
 | gate.md | Every tool on one bounded workload, with cachegrind instructions gated in CI and wall-clock ns/event published ungated. | measured-with-caveat |
 | latency-ladder-real.md | The maker and execution latency ladders on the first 2,000,000 records of SPY on a public Nasdaq sample day: spread capture halves near 2.33 ms, shortfall is flat at 12.63-12.65 bp. | measured-with-caveat |

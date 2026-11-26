@@ -6,10 +6,14 @@ what is wrong before a reviewer does.
 ## Build and test
 
 ```bash
-docker build -t lobiq-dev .            # once; the same toolchain CI uses
+docker build --build-arg LOBIQ_COMMIT=$(git rev-parse --short=12 HEAD) -t lobiq-dev .  # once
 docker run --rm -it -v "$PWD:/work" lobiq-dev bash
-# inside: cmake --preset release && cmake --build build/release && ctest --test-dir build/release
+# inside, on your mounted tree (the image carries the deps and a warm ccache):
+# cd /work && cmake --preset release -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
+#   -DCMAKE_CXX_COMPILER_LAUNCHER=ccache && cmake --build build/release && ctest --test-dir build/release
 ```
+The image's own `/src/build/release` is already built and tested, so a quick check is
+`docker run --rm lobiq-dev ctest --test-dir /src/build/release -E '^Repo\.Facts$'`.
 
 On a Linux host with the vcpkg dependencies, `cmake --preset native && cmake --build build/native`
 works without the container. The presets are in `CMakePresets.json`; CI builds `debug`, `release`,

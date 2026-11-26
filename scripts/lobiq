@@ -28,7 +28,12 @@ store() {  # S121025, 2025-12-10 or a path -> store directory
 }
 date_of() { local s=${1##*store-}; echo "20${s:5:2}-${s:1:2}-${s:3:2}"; }
 stamp() { date +%Y%m%dT%H%M%S; }
-commit_short() { git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || echo unknown; }
+commit_short() {  # git where there is history; the build's LOBIQ_COMMIT in an image, which has none
+    local c
+    c=$(git -C "$root" rev-parse --short=12 HEAD 2>/dev/null || true)
+    [ -n "$c" ] || c=${LOBIQ_COMMIT:-unknown}
+    echo "$c"
+}
 build_tree() {  # the configured tree whose cache records how the tools were built
     local c
     for c in "${LOBIQ_BUILD:-}" "$root/build/release" "$root/build/native" "$root/build/debug"; do

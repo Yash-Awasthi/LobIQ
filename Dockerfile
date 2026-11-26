@@ -1,16 +1,22 @@
-# podman build -t lobiq . (or docker); demos, reports in ./out:
+﻿# The default target is the dev image: the compiler, vcpkg's dependencies, a warm ccache and the
+# release tree ctest already ran, all under /src. The runtime image is the release stage; it holds
+# the built tools, the studio and the sample data, and writes ./out:
+#   podman build -t lobiq-dev .
+#   podman build --target release -t lobiq .
 #   podman run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
 #     --tmpfs /tmp -v "$PWD/out:/lobiq/out" lobiq
 # Web UI: podman run --rm -p 8000:8000 --read-only --cap-drop=ALL lobiq lobiq studio --bind 0.0.0.0,
 # then open http://localhost:8000/
-# Toolchain for writing strategies (also .devcontainer): podman build --target build -t lobiq-dev .
 
 FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS build
 ARG VCPKG_COMMIT=001713e802f5cf619a64461b918161be6a0634f0
+# ccache is here for the build-speed item: it compiles every translation unit once in this stage, so
+# the image carries a populated cache and a rebuild in a container from it hits it.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       g++ cmake ninja-build git curl zip unzip tar pkg-config ca-certificates libssl-dev linux-libc-dev \
+      ccache \
     && rm -rf /var/lib/apt/lists/*
-ENV VCPKG_ROOT=/opt/vcpkg
+ENV VCPKG_ROOT=/opt/vcpkg CCACHE_DIR=/opt/ccache CCACHE_MAXSIZE=2G
 RUN git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT" \
     && git -C "$VCPKG_ROOT" checkout -q "$VCPKG_COMMIT" \
     && "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
@@ -19,14 +25,20 @@ WORKDIR /src
 COPY vcpkg.json CMakePresets.json ./
 RUN "$VCPKG_ROOT/vcpkg" install --x-install-root=/opt/vcpkg_installed --triplet x64-linux
 COPY . .
+ARG JOBS=4
+# .dockerignore leaves the history out of the build, so git cannot name the commit inside the image;
+# scripts/lobiq reads this instead and reports "unknown" when neither is there.
+ARG LOBIQ_COMMIT=unknown
+ENV LOBIQ_COMMIT=$LOBIQ_COMMIT
 # Repo.Facts is excluded here on purpose: it counts `git ls-files`, and .dockerignore leaves the history
 # out of the build (15 MB of it, for a test that CI runs with the history intact). Everything else in
 # the suite runs, so the image cannot ship from a tree whose tests fail.
 RUN cmake --preset release -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
-    && cmake --build build/release \
-    && ctest --test-dir build/release --output-on-failure -E '^Repo\.Facts$' -j"$(nproc)"
+      -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+    && cmake --build build/release -j"${JOBS}" \
+    && ctest --test-dir build/release --output-on-failure -E '^Repo\.Facts$' -j"${JOBS}"
 
-FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b
+FROM ubuntu:24.04@sha256:562111b88caa79c71391c0c4d3c2114a7d5c35915c20561fd893cb1e07929e6b AS release
 RUN apt-get update && apt-get install -y --no-install-recommends libssl3t64 ca-certificates python3 \
     && rm -rf /var/lib/apt/lists/*\
     # Nothing in this image needs root: the tools read sample data, write out/ and talk to a socket.
@@ -50,3 +62,10 @@ ENV PATH=/lobiq/scripts:/lobiq/build/release/apps:$PATH LOBIQ_BIN=/lobiq/build/r
 USER lobiq
 EXPOSE 8000
 CMD ["scripts/demo/all.sh", "/lobiq/out"]
+
+# The last stage, so a plain `build` makes the image a developer can use: no second copy of vcpkg or
+# of the dependencies, and the build tree is the one the tests above passed on.
+FROM build AS dev
+ENV PATH=/src/scripts:$PATH
+WORKDIR /src
+CMD ["bash"]

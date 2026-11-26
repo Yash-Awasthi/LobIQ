@@ -477,7 +477,11 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 
 - [x] `make verify` calling `scripts/verify.sh`, with the expected duration printed. `[F]`
 - [x] `docs/ONBOARDING.md`: clone → green tests in ten steps for Linux, WSL and Windows. `[F]`
-- [ ] Dev container: vcpkg and ccache pre-warmed; target a first green test under 15 minutes. `[F]`
+- [x] Dev container: vcpkg and ccache pre-warmed; target a first green test under 15 minutes. `[F]`
+      verified-here: `docker build --build-arg JOBS=4 --build-arg LOBIQ_COMMIT=4cb76187ae72 -t lobiq-dev:local .`
+      -> `100% tests passed, 0 tests failed out of 457` (15 s ctest); a fresh `docker run --rm
+      --memory 4g --cpus 4 lobiq-dev:local` with `build/release` deleted -> green `ctest` in 25 s wall,
+      `ccache -s` 114/114 direct hits out of the image's `/opt/ccache`; image 1.96 GB, release 256 MB.
 - [x] `make demo`: all three demos, printing the pinned totals with a pass/fail line. `[F]`
 
 ---

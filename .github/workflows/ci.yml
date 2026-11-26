@@ -174,7 +174,7 @@ jobs:
     # those back is a demo that would have been broken for its reader.
     steps:
       - uses: actions/checkout@v7
-      - run: docker build -t lobiq .
+      - run: docker build --target release --build-arg LOBIQ_COMMIT="${GITHUB_SHA::12}" -t lobiq .
       - name: every demo, read-only and without capabilities
         run: |
           flags="--read-only --cap-drop=ALL --security-opt=no-new-privileges --tmpfs /tmp"
