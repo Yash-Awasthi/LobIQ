@@ -266,6 +266,12 @@ jobs:
         run: scripts/diagrams.sh --check
       - name: every relative link in the docs resolves
         run: scripts/check_links.sh --check
+      # The site ships a different link set: a .md link becomes .html and a linked file is copied in.
+      # Build it the way the Pages job does, then check what actually came out.
+      - name: every relative link in the built site resolves
+        run: |
+          scripts/site_build.sh --out "$RUNNER_TEMP/site"
+          scripts/check_site_links.sh "$RUNNER_TEMP/site"
       - name: this machine meets the toolchain floor the README states
         run: scripts/toolchain.sh --check
       - name: no first-party header includes a heavy header it does not use
