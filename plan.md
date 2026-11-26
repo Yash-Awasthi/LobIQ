@@ -555,7 +555,8 @@ and undocumented. That is a capability nobody can use.
 
 ### M5.1 Latency depth on real data (needs the D15 decision)
 
-- [ ] A real-day ladder from 250 µs to 500 ms, with the bend point published per strategy. `[D]`
+- [x] A real-day ladder from 250 µs to 500 ms, with the bend point published per strategy. `[D]`
+      verified-here: `itch_latency /build/data/store-01302019 SPY naive --points 250,500,1000,2500,5000,10000,25000,50000,100000,250000,500000 --max-messages 2000000` -> maker spread capture 3744.96 USD at 250 us and 812.11 at 500 ms, half of the first value crossed at ~90.5 ms between the 50 ms and 100 ms knots, fills 19030 -> 5933; taker `twap qty=50000 max_position=50000 kill_loss=100000000000` IS 12.605 -> 12.687 bp across the same span, so it does not bend in this band; published in docs/results/latency-ladder-wide.md
 - [ ] Where latency is spent: parse, book update, signal, OMS, SimVenue — one histogram per stage. `[D]`
 - [ ] Jitter: p99.9 and max per stage on a pinned core, turbo off, with the measurement floor of the
       machine stated. `[D]`
