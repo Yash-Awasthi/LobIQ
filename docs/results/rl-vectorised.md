@@ -3,7 +3,7 @@
 <!-- result-header
 machine: Legion15IRX9, 13th Gen Intel(R) Core(TM) i7-13650HX, Windows 11 10.0.26300
 date: 2026-11-26
-commit: 17e9a1c plus rl/vec_env.py and rl/test_vec.py from this commit
+commit: 5bfaaad
 seed: 7, 8
 train: none
 test: none

@@ -701,6 +701,9 @@ reasons are the point, so nothing here is a backlog item):
    dev container already builds the same tree.
 5. **Version.** v1.8 is already in the CHANGELOG for the execution work; Phase 0 would make it v1.9
    or v1.10. One entry per landed phase, or one entry per release tag?
+6. **Commit staging.** Resolved 2026-11-26 by D37 in `docs/exec/DECISIONS.md`: named paths only,
+   `git diff <path>` against HEAD read before staging, never `add -A`/`add .`/`commit -a`, and a path
+   dirty for an unattributable reason is reported and left alone.
 
 ---
 
