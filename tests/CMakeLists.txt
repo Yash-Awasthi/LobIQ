@@ -85,3 +85,6 @@ endif()
 # red test rather than a review note.
 add_test(NAME Repo.CiJobs COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/ci_jobs.sh)
 set_tests_properties(Repo.CiJobs PROPERTIES TIMEOUT 60)
+# A 100644 shell script is a file that exists and cannot run on a Linux checkout; Windows hides it.
+add_test(NAME Repo.ExecutableScripts COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/repo_exec_bits.sh)
+set_tests_properties(Repo.ExecutableScripts PROPERTIES TIMEOUT 60 SKIP_RETURN_CODE 77)
