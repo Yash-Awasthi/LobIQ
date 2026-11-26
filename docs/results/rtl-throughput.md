@@ -1,5 +1,17 @@
 # RTL parser throughput and latency
 
+<!-- result-header
+machine: x86-64 4-core, Ubuntu 24.04, Verilator 5.020 (Docker container, WSL2 host)
+date: 2026-11-25
+commit: 908b6dd
+seed: none
+train: none
+test: none
+chosen: none
+command: cmake -S fpga -B build/fpga -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/fpga && build/fpga/itch_rtl_test
+raw: the testbench's own 200,000-frame stream, generated at run time, not stored
+-->
+
 | parameter or value | value |
 |---|---|
 | testbench | `fpga/itch_rtl_test.cpp`, Verilator 5.020, Release build |

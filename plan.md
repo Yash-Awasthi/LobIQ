@@ -466,6 +466,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 ### M3.4 Documentation as a product
 
 - [ ] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
+      parked 2026-11-26: needs the Pages settings and a CI job this repository has no credentials for; the link check itself is green (`scripts/check_links.sh`, 67 links in 60 files).
 - [x] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
 - [x] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
       it silently. `[F]`
@@ -569,6 +570,7 @@ and undocumented. That is a capability nobody can use.
       verified-here: `itch_backtest /build/data/store-01302019 SPY naive --stages --max-messages 2000000` -> parse+book p50 275 ns, 42 % of 2.59 s; signal 75, oms 70, simvenue 208; clock floor 28 ns
 - [ ] Jitter: p99.9 and max per stage on a pinned core, turbo off, with the measurement floor of the
       machine stated. `[D]`
+      parked 2026-11-26: a pinned core with turbo off and a stated floor needs bare metal (`perf` counters are unavailable in this VM); the per-stage p99.9 and max are published from a shared container in `docs/results/latency-stages.md` and labelled as such.
 - [x] Cache and TLB cost of a second symbol on the same thread. `[D]`
       verified-here: scripts/cache_sim.sh /build/release in lq (valgrind-3.22.0) -> | two symbols (QRSIM + IDXSIM index) | 2478551817 | 0.4% | 0.0% | 2.5664 | 307084086 | 40.900 | 5.0% | 375561 |
 - [ ] PGO stability: three PGO builds from three different days, spread of hot-path instruction

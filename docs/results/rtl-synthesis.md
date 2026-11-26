@@ -1,5 +1,17 @@
 # RTL synthesis estimate: ITCH header/length decoder and counter bank
 
+<!-- result-header
+machine: x86-64 4-core, Ubuntu 24.04, Yosys 0.33 (Docker container, WSL2 host)
+date: 2026-11-25
+commit: bda00f5
+seed: none
+train: none
+test: none
+chosen: none
+command: yosys -p 'read_verilog itch_hdr_counts.v; synth -top itch_hdr_counts; stat'
+raw: the synthesis extract in the appendix of this file, not a stored store
+-->
+
 **This is an untimed synthesis estimate, not a place-and-route result, and it is unverified on
 hardware.** Yosys maps the block to generic gates with `synth`; nothing is placed, routed, timed or
 checked against a real FPGA's LUTs, carry chains or I/O. There is no clock constraint, no achieved
