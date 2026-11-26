@@ -498,7 +498,8 @@ the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4
       verified-here: node studio/test_compare.mjs -> compare ok: two columns, differing parameters marked, throughput only from recorded elapsed time
 - [x] Render `docs/results/*.md` and backtest HTML inside the studio instead of the filesystem. `[W]`
       verified-here: `py -3 studio/test_results.py` -> `OK: 17 docs/results/*.md rendered, each title an <h1>, table cells <td>, traversal refused, report.html served as sandboxed text/html`
-- [ ] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
+- [x] Saved parameter sets, re-runnable in one click, stored under `LOBIQ_DATA`. `[W]`
+      verified-here: node studio/test_params.mjs -> params ok: save/list, duplicate 409, run-from-set args exact, corrupt store renamed, missing set 404
 - [ ] Export a run bundle (params + log + report + hash) for sharing. `[W]`
 
 ### M4.2 Research surface

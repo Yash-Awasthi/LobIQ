@@ -80,16 +80,17 @@ function show(tab) {
   if (tab === 'leaderboard') loadLeaderboard();
   if (tab === 'results') loadResults();
   if (tab === 'paper') loadPaper();
+  if (tab === 'backtest') loadParams();
   if (tab === 'live' && STATE?.jobs.some(j => j.running && j.spec.kind === 'live')) $('#dash').src = 'http://127.0.0.1:8088/';
   history.replaceState(null, '', '#' + tab);
 }
 $$('#tabs button').forEach(b => b.onclick = () => show(b.dataset.tab));
 window.addEventListener('hashchange', () => show(location.hash.slice(1) || 'overview'));
 
-// A job: start it, stream its output into a <pre>, resolve with its final view.
-function runJob(spec, logEl, statusEl) {
-  setState(statusEl, 'loading', 'Starting job...');
-  return api('/api/jobs', spec).then(job => new Promise(resolve => {
+// A job: stream its output into a <pre>, resolve with its final view. Split from starting one, because
+// a saved set is already started by the server and only needs the same stream.
+function watchJob(job, logEl, statusEl) {
+  return new Promise(resolve => {
     if (logEl) logEl.textContent = '$ lobiq ' + job.args.join(' ') + '\n';
     setState(statusEl, 'running', 'Running job #' + job.id + '...');
     const es = new EventSource('/api/jobs/' + job.id + '/stream');
@@ -111,7 +112,12 @@ function runJob(spec, logEl, statusEl) {
       }, err => { toast(err.message, true); resolve(null); });
     });
     refresh();
-  })).catch(e => { setState(statusEl, 'error', e.message); toast(e.message, true); });
+  });
+}
+function runJob(spec, logEl, statusEl) {
+  setState(statusEl, 'loading', 'Starting job...');
+  return api('/api/jobs', spec).then(job => watchJob(job, logEl, statusEl))
+    .catch(e => { setState(statusEl, 'error', e.message); toast(e.message, true); });
 }
 
 // Two finished runs side by side (row 6). /api/compare sends null for a field a run never recorded and
@@ -230,22 +236,66 @@ async function loadCatalog() {
     || '<option value="">No recordings: the bundled sample is missing</option>';
 }
 
-$('#bt-form').onsubmit = async e => {
-  e.preventDefault();
-  const f = e.target;
+// The exact spec the run form would send, shared by Run and Save so a set and a typed run cannot drift.
+const btSpec = f => {
   let strategy = f.strategy.value;
   if (strategy.endsWith(':')) strategy += f.arg.value.trim();
   const venue = Object.entries(CAT?.venues[+f.venue.value]?.params || {}).map(([k, v]) => `${k}=${v}`);
-  const spec = {kind: 'backtest', day: f.day.value, symbols: f.symbols.value.trim().toUpperCase(), strategy,
+  return {kind: 'backtest', day: f.day.value, symbols: f.symbols.value.trim().toUpperCase(), strategy,
     params: [...venue, ...changed($('#bt-params')), ...lines(f.extra.value)], sweeps: lines(f.sweeps.value)};
+};
+
+$('#bt-form').onsubmit = async e => {
+  e.preventDefault();
   $('#bt-result').innerHTML = '';
-  const job = await runJob(spec, $('#bt-log'), $('#bt-status'));
+  const job = await runJob(btSpec(e.target), $('#bt-log'), $('#bt-status'));
   if (!job?.report) return;
   const lb = await api('/api/leaderboard');
   const mine = lb.filter(r => r.group === job.report || r.path === job.report);
   $('#bt-result').innerHTML = `<p><button class="link" data-report="${job.report}/report.html">Open HTML report</button></p><div class="scroll">${table(mine.sort((a, b) => b.dsr - a.dsr))}</div>`;
   bindRows($('#bt-result'), mine);
   LobiqTables.enhanceAll($('#bt-result'));
+};
+
+// Saved parameter sets (row 8): a name plus the exact argv a run would get, under $LOBIQ_DATA.
+const setDate = t => new Date(t * 1000).toLocaleString();
+async function loadParams() {
+  const el = $('#params-list');
+  if (SNAP) { el.innerHTML = LobiqUI.stateHtml('empty', 'Read-only snapshot: saved sets live in $LOBIQ_DATA.'); return; }
+  let sets;
+  try { sets = await api('/api/params'); } catch (e) { el.innerHTML = LobiqUI.stateHtml('error', e.message); return; }
+  el.innerHTML = sets.length ? `<table><thead><tr><th>Name</th><th>Saved</th><th>Command</th><th></th></tr></thead><tbody>
+    ${sets.map(s => `<tr><td>${esc(s.name)}</td><td class="muted">${esc(setDate(s.created))}</td>
+      <td><code>lobiq ${esc(s.args.join(' '))}</code></td>
+      <td><button class="link" data-set-run="${esc(s.id)}">Run</button><button class="link danger" data-set-del="${esc(s.id)}">Delete</button></td></tr>`).join('')}
+    </tbody></table>` : LobiqUI.stateHtml('empty', 'No saved sets yet. Fill the form and save it above.');
+  $$('[data-set-run]', el).forEach(b => b.onclick = () => {
+    b.disabled = true;
+    api('/api/params/' + encodeURIComponent(b.dataset.setRun) + '/run', {})
+      .then(job => watchJob(job, $('#bt-log'), $('#bt-status')))
+      .catch(e => toast(e.message, true))
+      .finally(() => { b.disabled = false; });
+  });
+  $$('[data-set-del]', el).forEach(b => b.onclick = () => {
+    if (!confirm('Delete the saved set ' + b.dataset.setDel + '?')) return;
+    api('/api/params/' + encodeURIComponent(b.dataset.setDel) + '/delete', {})
+      .then(loadParams, e => toast(e.message, true));
+  });
+}
+const putSet = (name, overwrite) => api('/api/params', {name, spec: btSpec($('#bt-form')), overwrite});
+$('#set-save').onclick = async () => {
+  const name = $('#set-name').value.trim();
+  if (!name) return toast('Name the set first', true);
+  try {
+    await putSet(name, false);
+    toast('Saved set ' + name);
+    $('#set-name').value = '';
+    await loadParams();
+  } catch (e) {
+    if (!/already exists/.test(e.message) || !confirm(e.message + ' Replace it?')) return toast(e.message, true);
+    try { await putSet(name, true); toast('Replaced set ' + name); await loadParams(); }
+    catch (err) { toast(err.message, true); }
+  }
 };
 
 // Leaderboard.
@@ -671,6 +721,6 @@ for (const [id, draw] of Object.entries(MODELS)) {
 }
 
 syncAnalysis();
-refresh().then(loadCatalog).then(loadPaper);
+refresh().then(loadCatalog).then(loadPaper).then(loadParams);
 setInterval(() => { if (STATE?.jobs.some(j => j.running)) refresh(); }, 3000);
 show(location.hash.slice(1) || (SNAP ? 'leaderboard' : 'overview'));

@@ -79,26 +79,37 @@
 
 <section id="backtest" class="tab">
   <div class="grid2">
-    <form id="bt-form" class="panel">
-      <h2>Backtest on a past Nasdaq day</h2>
-      <div class="row wrap">
-        <label class="grow">Day <select name="day" required></select></label>
-        <label class="grow">Symbols <input name="symbols" placeholder="INTC or INTC,AAPL" required pattern="[A-Za-z0-9.,]+"></label>
+    <div>
+      <form id="bt-form" class="panel">
+        <h2>Backtest on a past Nasdaq day</h2>
+        <div class="row wrap">
+          <label class="grow">Day <select name="day" required></select></label>
+          <label class="grow">Symbols <input name="symbols" placeholder="INTC or INTC,AAPL" required pattern="[A-Za-z0-9.,]+"></label>
+        </div>
+        <label>Strategy <select name="strategy" required></select></label>
+        <p id="strat-help" class="muted"></p>
+        <label id="arg-label" hidden>Argument <input name="arg" placeholder="AAPL.alpha (saved by the alpha tool) or policy.bin"></label>
+        <fieldset><legend>Strategy parameters</legend><div id="bt-params" class="params"></div></fieldset>
+        <label>Venue and latency <select name="venue"></select></label>
+        <details>
+          <summary>Sweep and extra keys</summary>
+          <label>Sweep <span class="muted">key=v1,v2,... one per line; every combination runs in parallel</span>
+            <textarea name="sweeps" rows="2" placeholder="threshold=0.2,0.4,0.6&#10;size=100,200"></textarea></label>
+          <label>Extra keys <span class="muted">key=value, one per line; override anything above</span>
+            <textarea name="extra" rows="3" placeholder="max_position=1000&#10;hysteresis_ticks=1"></textarea></label>
+        </details>
+        <button>Run backtest</button>
+      </form>
+      <div class="panel">
+        <h2>Saved parameter sets</h2>
+        <div class="row wrap">
+          <label class="grow">Name <input id="set-name" maxlength="64" placeholder="e.g. microprice on INTC" autocomplete="off"></label>
+          <button type="button" id="set-save">Save current form</button>
+        </div>
+        <p class="muted">Stored under <code>$LOBIQ_DATA</code>. Run starts the exact command shown, through the queue.</p>
+        <div class="scroll" id="params-list"></div>
       </div>
-      <label>Strategy <select name="strategy" required></select></label>
-      <p id="strat-help" class="muted"></p>
-      <label id="arg-label" hidden>Argument <input name="arg" placeholder="AAPL.alpha (saved by the alpha tool) or policy.bin"></label>
-      <fieldset><legend>Strategy parameters</legend><div id="bt-params" class="params"></div></fieldset>
-      <label>Venue and latency <select name="venue"></select></label>
-      <details>
-        <summary>Sweep and extra keys</summary>
-        <label>Sweep <span class="muted">key=v1,v2,... one per line; every combination runs in parallel</span>
-          <textarea name="sweeps" rows="2" placeholder="threshold=0.2,0.4,0.6&#10;size=100,200"></textarea></label>
-        <label>Extra keys <span class="muted">key=value, one per line; override anything above</span>
-          <textarea name="extra" rows="3" placeholder="max_position=1000&#10;hysteresis_ticks=1"></textarea></label>
-      </details>
-      <button>Run backtest</button>
-    </form>
+    </div>
     <div class="panel">
       <h2>Output</h2>
       <div id="bt-status" class="muted">Nothing running.</div>

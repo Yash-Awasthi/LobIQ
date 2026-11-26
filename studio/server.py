@@ -84,10 +84,21 @@ MODELS = os.path.join(REPORTS, "alpha-models")
 # required to start, and the report a record points at is only offered while the file still exists.
 INDEX = os.path.join(DATA, "studio-jobs.json")
 INDEX_TAIL = 40  # output lines kept per run; the whole log is in the report on disk
+# Saved parameter sets: user data, not a cache, so a failed write is reported rather than dropped.
+PARAMS_FILE = os.path.join(DATA, "studio-params.json")
+PARAM_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$")
 
 
 class BadRequest(Exception):
     pass
+
+
+class Conflict(Exception):
+    """A name already saved, and no overwrite was asked for."""
+
+
+class StoreError(Exception):
+    """The parameter store could not be written; user data, so the page is told."""
 
 
 def field(spec, name, kind, required=True):
@@ -98,6 +109,16 @@ def field(spec, name, kind, required=True):
         return None
     if not isinstance(v, str) or not PATTERNS[kind].match(v):
         raise BadRequest(f"bad {name}: {v!r}")
+    return v
+
+
+def param_name(v):
+    """A set name doubles as its id in the URL, so it stays short and free of slashes and markup."""
+    if not isinstance(v, str):
+        raise BadRequest("name is required")
+    v = v.strip()
+    if not PARAM_NAME.match(v):
+        raise BadRequest("bad name: 1-64 letters, digits, spaces, dot, underscore or dash, starting with a letter or digit")
     return v
 
 
@@ -403,6 +424,115 @@ def load_index():
             NEXT_ID[0] = max(JOBS) + 1
 
 
+PARAMS_LOCK = threading.Lock()
+PARAMS = []  # set by load_params below, at import
+
+
+def _param_record(rec):
+    """One stored set, or None for a record that cannot be trusted. The saved args are kept verbatim:
+    the whole point is that a rerun runs the command that was stored, not today's defaults."""
+    try:
+        name = param_name(rec["name"])
+        spec, args = rec["spec"], rec["args"]
+        if not isinstance(spec, dict) or not isinstance(args, list) or not args:
+            return None
+        if not all(isinstance(a, str) for a in args):
+            return None
+        created = float(rec["created"])
+    except (KeyError, TypeError, ValueError, BadRequest):
+        return None
+    return {"id": name, "name": name, "spec": spec, "args": list(args), "created": created}
+
+
+def save_params(recs):
+    """The whole store, atomically. Unlike the job index this is user data: a failure is raised so the
+    page can say the set was not saved, instead of showing it until the next start."""
+    tmp = PARAMS_FILE + ".tmp"
+    try:
+        os.makedirs(os.path.dirname(PARAMS_FILE), exist_ok=True)
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(recs, f)
+        os.replace(tmp, PARAMS_FILE)
+    except OSError as e:
+        raise StoreError(f"cannot write the parameter store: {e}") from e
+
+
+def load_params():
+    """Saved sets from disk. Absent is a first start; corrupt is renamed once and the studio starts with
+    an empty list rather than refusing over a file no page can repair."""
+    try:
+        with open(PARAMS_FILE, encoding="utf-8") as f:
+            recs = json.load(f)
+        if not isinstance(recs, list):
+            raise ValueError("parameter store is not a list of sets")
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError):
+        try:
+            os.replace(PARAMS_FILE, PARAMS_FILE + ".corrupt")
+        except OSError:
+            pass
+        return []
+    found, seen = [], set()
+    for rec in recs:
+        r = _param_record(rec)
+        if r is not None and r["name"] not in seen:  # one bad record does not cost the file
+            found.append(r)
+            seen.add(r["name"])
+    return found
+
+
+def param_sets():
+    """The list the page shows: name, exact argv and creation time. The spec stays inside the store."""
+    with PARAMS_LOCK:
+        recs = sorted(PARAMS, key=lambda r: r["created"], reverse=True)
+        return [{"id": r["id"], "name": r["name"], "args": list(r["args"]), "created": r["created"]} for r in recs]
+
+
+def save_param_set(name, spec, overwrite=False):
+    """Validate the spec exactly as a run would, keep the argv that produces, and refuse a taken name
+    unless `overwrite` is explicit. Nothing is filled in: what the form sent is what gets stored."""
+    name = param_name(name)
+    if not isinstance(spec, dict):
+        raise BadRequest("spec must be a JSON object")
+    args = lobiq_args(spec)
+    with PARAMS_LOCK:
+        if any(r["name"] == name for r in PARAMS) and overwrite is not True:
+            raise Conflict(f"a set named {name!r} already exists; overwrite it to replace it")
+        rec = {"id": name, "name": name, "spec": spec, "args": list(args), "created": time.time()}
+        kept = [r for r in PARAMS if r["name"] != name] + [rec]
+        save_params(kept)
+        PARAMS[:] = kept
+    return {"id": rec["id"], "name": name, "args": list(args), "created": rec["created"]}
+
+
+def find_param(pid):
+    if not isinstance(pid, str):
+        return None
+    with PARAMS_LOCK:
+        for r in PARAMS:
+            if r["id"] == pid:
+                return dict(r)
+    return None
+
+
+def delete_param_set(pid):
+    with PARAMS_LOCK:
+        kept = [r for r in PARAMS if r["id"] != pid]
+        if len(kept) == len(PARAMS):
+            return False
+        save_params(kept)
+        PARAMS[:] = kept
+    return True
+
+
+def run_param_set(pid):
+    """One click: the stored spec and its stored argv go through start_job, so the index, the stream and
+    cancellation behave exactly as for a typed run."""
+    rec = find_param(pid)
+    return None if rec is None else start_job(rec["spec"], rec["args"])
+
+
 # What the studio will run at once, and for how long. A local UI is used by one person: four runs is
 # room to start a backtest and look at a book while a replay streams, and an hour is longer than any
 # tool here takes on a stored day (a real download is the exception, and says so).
@@ -440,10 +570,11 @@ def _reap():
 threading.Thread(target=_reap, daemon=True).start()
 
 load_index()  # the finished runs a previous server wrote, listed before the first request
+PARAMS = load_params()  # saved sets before the first request; a corrupt file is already renamed
 
 
-def start_job(spec):
-    args = lobiq_args(spec)
+def start_job(spec, args=None):
+    args = lobiq_args(spec) if args is None else list(args)
     with JOBS_LOCK:
         run = running_jobs()
         if len(run) >= MAX_RUNNING:
@@ -923,6 +1054,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, catalog())
             if p == "/api/paper":
                 return self._json(200, paper_reports())
+            if p == "/api/params":
+                return self._json(200, param_sets())
             if p == "/api/leaderboard":
                 return self._json(200, leaderboard())
             if p == "/api/compare":
@@ -1082,6 +1215,24 @@ class Handler(BaseHTTPRequestHandler):
                 if job.rc is None:
                     job.terminate("cancelled")
                 return self._json(200, {"ok": True})
+            if p == "/api/params":
+                return self._json(201, save_param_set(body.get("name"), body.get("spec"), body.get("overwrite") is True))
+            m = re.match(r"^/api/params/([^/]+)/(run|delete)$", p)
+            if m:
+                pid = urllib.parse.unquote(m[1])
+                if m[2] == "delete":
+                    if not delete_param_set(pid):
+                        return self._send(404, {"error": "no such set"})
+                    return self._json(200, {"ok": True})
+                if find_param(pid) is None:
+                    return self._send(404, {"error": "no such set"})
+                broken = bash_problem()
+                if broken:
+                    return self._send(503, {"error": broken})
+                job = run_param_set(pid)
+                if job is None:
+                    return self._send(404, {"error": "no such set"})
+                return self._json(201, job.view())
             if p == "/api/kill":
                 run = field(body, "run", "run")
                 d = os.path.join(TREES["live"], run)
@@ -1093,6 +1244,10 @@ class Handler(BaseHTTPRequestHandler):
         except Busy as e:
             # 429 with the reason and a pause: a studio with four runs going is not broken, it is full.
             return self._send(429, {"error": str(e)}, extra={"Retry-After": "30"})
+        except Conflict as e:
+            return self._json(409, {"error": str(e)})
+        except StoreError as e:
+            return self._json(500, {"error": str(e)})
         except (BadRequest, ValueError) as e:
             return self._json(400, {"error": str(e)})
 
