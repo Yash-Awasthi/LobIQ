@@ -7,7 +7,7 @@
 #   --days N       how far back to probe when DAY is omitted (default 400: the publisher can lag this
 #                  clock by months, measured 165 days on 2026-11-24)
 #   --no-fetch     never download: fail clearly if the store for that day is not on disk
-#   --only LIST    run only these steps (replay,bestex,surveil,mlofi,books,exec)
+#   --only LIST    run only these steps (replay,bestex,surveil,mlofi,books,exec,findings)
 #   --report DIR   where to write (default $LOBIQ_REPORTS/today-<date>)
 #   --gate-row     also measure this day's ingest row under cachegrind (slow; never on by default)
 #
@@ -176,7 +176,17 @@ if want exec && needs_symbols exec; then
     step_done exec "twap qty=50000 on $s, implementation shortfall ${is:-unreported} bp"
 fi
 
-# 7. This day's gate row, off unless asked: a full day under cachegrind is not a few minutes.
+# 7. The ledger's multi-day rows: the claims this day cannot make alone, and whether the stores that
+#    back them are here. findings.sh owns both the list and the store test, so this step reports what
+#    `lobiq findings --multi-day` reports, in the same words.
+if want findings; then
+    step_t0=$(date +%s%N)
+    LOBIQ_DATA=$data "$here/findings.sh" --multi-day >"$out/findings.txt" 2>>"$log" || true
+    led=$(tail -1 "$out/findings.txt")
+    step_done findings "${led#findings: }"
+fi
+
+# 8. This day's gate row, off unless asked: a full day under cachegrind is not a few minutes.
 if [ "$gate_row" = 1 ]; then
     step_t0=$(date +%s%N)
     instr=$(valgrind --tool=cachegrind --cache-sim=no --cachegrind-out-file=/dev/null \

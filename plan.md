@@ -511,8 +511,9 @@ the leaderboard panel as an extension. Audit: .fleet/evidence/LobIQ/LobIQ-t41-m4
 - [x] Stored-day manifest: sha256 per file, symbol count, message count, date range, validated by one
       command. `[W]`
       verified-here: `bash scripts/manifest.sh --write` → 10 files, 9499636 bytes, dates 2025-01-07..2025-01-08; clean `--check` → `10 files over 2 days match`; a byte appended to one file and an extra file → `1` and `2 problem(s)`, exit 1; `lobiq manifest` delegates.
-- [ ] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
+- [x] `lobiq findings` and `lobiq today` are Phase 0, not here; this phase extends the ledger with
       multi-day claims. `[W]`
+      verified-here: `LOBIQ_DATA=/build/data LOBIQ_BIN=/build/release/apps bash scripts/findings.sh --check` -> `9 ok, 0 failed, 0 skipped`, with `ok leadlag-two-days days=2,moves=261871,edge=+13.5` and `ok days-drift-sign 01302019 +108.5 03272019 -25.1`; an empty `LOBIQ_DATA` -> `7 ok, 0 failed, 2 skipped` and `skip leadlag-two-days missing <data>/store-01302019, <data>/store-03272019`, exit 0; one row altered -> `1 failed`, exit 1; `lobiq findings --multi-day` and the new `lobiq today` step print both ids (works through `scripts/daily.sh`, no `scripts/lobiq` edit).
 
 ### M4.3 RL environment
 
