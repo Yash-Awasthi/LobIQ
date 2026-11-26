@@ -39,7 +39,7 @@ jobs:
           python3 scripts/demo/check_snapshot.py out/studio/snapshot.json
       # The docs site goes into the same Pages artifact, one level below the demo reports.
       - name: docs site next to the demos
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
         run: |
           scripts/site_build.sh --out out/docs
           scripts/check_site_links.sh out/docs
@@ -57,7 +57,7 @@ jobs:
           name: demo-reports
           path: out
           retention-days: 7
-      - if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+      - if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
         uses: actions/upload-pages-artifact@v5
         with:
           path: out

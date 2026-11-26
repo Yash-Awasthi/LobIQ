@@ -466,7 +466,7 @@ What it does not cover is the token model from M1.2, the container, or the suppl
 ### M3.4 Documentation as a product
 
 - [x] Publish the docs site to Pages next to the demo reports; CI fails on a broken link. `[F]`
-      verified-here: scripts/site_build.sh --out site -> site_build: 51 page(s) in site; scripts/check_site_links.sh site -> 168 link(s) in 51 page(s), every relative link resolves, exit 0; a planted href="docs/does-not-exist.html" makes it exit 1 naming docs/results/README.html; image.yml builds out/docs into the same Pages artifact as the demos, so the publish itself is the owner's master push. image.yml also takes workflow_dispatch, so the same job can be exercised on a branch without publishing (the deploy stays gated to master).
+      verified-here: scripts/site_build.sh --out site -> site_build: 51 page(s) in site; scripts/check_site_links.sh site -> 168 link(s) in 51 page(s), every relative link resolves, exit 0; a planted href="docs/does-not-exist.html" makes it exit 1 naming docs/results/README.html; image.yml builds out/docs into the same Pages artifact as the demos, so the publish itself is the owner's master push. image.yml also takes workflow_dispatch, so the same job can be exercised on a branch without publishing (the deploy stays gated to master). A dispatch on a branch runs the docs step and uploads the Pages artifact, while the deploy job still only runs on a master push.
 - [x] Every result doc gets a header: machine, date, commit, seed, exact command, raw file path. `[F]`
 - [x] `docs/exec/INDEX.md` exists — make it generated and checked, so a new tool cannot fall out of
       it silently. `[F]`
