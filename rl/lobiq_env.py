@@ -104,7 +104,7 @@ class LobiqEnv:
         try:
             self.proc.stdin.write(line + "\n")
             self.proc.stdin.flush()
-        except BrokenPipeError:
+        except OSError:  # the day ended: Windows raises EINVAL here where POSIX raises BrokenPipeError
             pass
         obs = self._read_obs()
         if obs is None:  # the day is over: the final total, after the end-of-day flatten, closes the episode

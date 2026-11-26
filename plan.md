@@ -528,7 +528,8 @@ and undocumented. That is a capability nobody can use.
       verified-here: `python rl/test_api.py` -> `rl api ok: 9 observation keys, action_space refuses, 13 steps,
       24 fills, rewards sum to 0.240000 = total_usd 0.240000`, the engine being
       `rl/fixture_itch_backtest.py`; `bash scripts/check_links.sh` -> every relative link resolves.
-- [ ] Vectorised environments over several stored days with a seed per worker. `[W]`
+- [x] Vectorised environments over several stored days with a seed per worker. `[W]`
+      verified-here: `python rl/test_vec.py` -> `rl vec ok: 2 workers over store-day-a and store-day-b, seeds 7 and 8; episodes differ; digests vectorised 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c = rerun 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c = serial 1313bb76706159aaf41b628362e02bb6507276e50de026d851893250b962bd0c; seed 7 reproduces the single env (13 steps, 24 fills, 0.240000 USD); close left 0 workers and 0 extra threads; bad day lists exit 2`
 - [x] Baseline agents (random, TWAP, POV) and one recorded episode, so the reward scale is visible. `[W]`
       verified-here: `python rl/test_baselines.py` -> `rl baselines ok: twap 0.240000 USD, pov 0.120000
       USD, random 0.029300 USD over 13 steps; the rewards sum to each total; episode.json is current`;
