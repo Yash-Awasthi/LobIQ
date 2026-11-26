@@ -349,8 +349,9 @@ only surviving bugs are the ones found outside CI.
       real-day ladder (bounded to the first N million messages) and publish where it bends — this
       needs the D15 reversal in §8. `[D]`
       verified-here: `itch_latency /build/data/store-01302019 SPY naive --points 0,5,10,25,50,100,250,500,1000,2500 --max-messages 2000000` -> `window: first 2000000 records of the store`; spread capture 6267.98 USD at 0 us and 3101.19 at 2500 us, so half of the zero-latency value is crossed at ~2.33 ms by interpolation between the 500 us and 2500 us knots; fills 22756 -> 18417; the same run at 3000000 records equals the unbounded SPY slice (35703 fills), so the window is real; execution arm `twap qty=50000 max_position=50000 kill_loss=100000000000` moves IS 12.630 -> 12.649 bp over the same band; published in docs/results/latency-ladder-real.md; D36 records the D15 amendment.
-- [ ] Execution shortfall on three real days with different drift signs, published together so the
+- [x] Execution shortfall on three real days with different drift signs, published together so the
       result is not one-sided. `[C]`
+      verified-here: itch_latency <store> SPY twap qty=50000 max_position=50000 kill_loss=100000000000 --points 0 --max-messages 2000000 -> SPY is_bps +12.630 up / -18.489 down / -47.679 down, 595/232/670 fills, docs/results/execution-shortfall-3days.md
 - [x] `docs/results/execution-quality.md` says which number is synthetic and which is real. `[C]`
 
 ### M1.6 Small debts
