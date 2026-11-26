@@ -1,6 +1,9 @@
 // Runs the Verilated itch_parser on a BinaryFILE stream and checks every message it emits
-// against lobiq::itch::dispatch. Usage: itch_rtl_test [file]; without a file, a random stream.
+// against lobiq::itch::dispatch, plus the per-type counters against the number of messages fed.
+// Usage: itch_rtl_test [file]; without a file, one message of every type then a random stream.
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -13,6 +16,16 @@
 #include "feed/itch.hpp"
 
 namespace itch = lobiq::itch;
+
+// Counter bank order of itch_parser.sv: index i+1 is kTypeOrder[i], index 0 is unknown.
+constexpr int kTypeCount = 23;
+constexpr char kTypeOrder[] = "SRHYLVWKJhAFECXDUPQBINO";
+
+static int index_of(std::uint8_t t) {
+    for (int i = 0; i < kTypeCount; ++i)
+        if (static_cast<std::uint8_t>(kTypeOrder[i]) == t) return i + 1;
+    return 0;
+}
 
 struct Msg {
     int status = 0;
@@ -29,14 +42,50 @@ static std::uint64_t stock_of(const char (&s)[8]) {
     return v;
 }
 
+static std::uint32_t be32(const std::uint8_t* p) {
+    std::uint32_t v = 0;
+    for (int i = 0; i < 4; ++i) v = (v << 8) | p[i];
+    return v;
+}
+
+// Symbols are reported as 8 stream bytes with the first byte lowest, like stock_of above.
+static std::uint64_t le64(const std::uint8_t* p) {
+    std::uint64_t v;
+    std::memcpy(&v, p, 8);
+    return v;
+}
+
+// Extra fields for the types dispatch only passes as a Header: body starts at p + 11.
+static void extras(Msg& m, const std::uint8_t* p) {
+    const std::uint8_t* b = p + 11;
+    switch (m.type) {
+        case 'Y': m.stock = le64(b), m.flag = b[8]; break;
+        case 'L': m.stock = le64(b + 4), m.flag = b[14]; break;
+        case 'V': m.flag = b[0]; break;
+        case 'W': m.flag = b[0]; break;
+        case 'K': m.stock = le64(b), m.price = be32(b + 13); break;
+        case 'J': m.stock = le64(b), m.price = be32(b + 8); break;
+        case 'h': m.stock = le64(b), m.flag = b[9]; break;
+        case 'N': m.stock = le64(b), m.flag = b[8]; break;
+        case 'O': m.stock = le64(b); break;
+        default: break;
+    }
+}
+
 struct Expect {
     Msg m;
+    const std::uint8_t* p = nullptr;
     void operator()(const itch::Header& h) {
         m.type = static_cast<std::uint8_t>(h.type);
         m.locate = h.locate, m.tracking = h.tracking, m.ts = h.timestamp;
     }
     template <class T>
     void operator()(const T& x) { (*this)(x.h); }
+    void operator()(const itch::SystemEvent& x) { (*this)(x.h), m.flag = x.event; }
+    void operator()(const itch::StockDirectory& x) { (*this)(x.h), m.stock = stock_of(x.stock); }
+    void operator()(const itch::TradingAction& x) {
+        (*this)(x.h), m.stock = stock_of(x.stock), m.flag = x.state;
+    }
     void operator()(const itch::AddOrder& x) {
         (*this)(x.h);
         m.ref = x.ref, m.side = x.side, m.shares = x.shares, m.stock = stock_of(x.stock), m.price = x.price;
@@ -75,16 +124,24 @@ struct Expect {
         (*this)(x.h);
         m.match = x.match;
     }
+    void operator()(const itch::Imbalance& x) {
+        (*this)(x.h);
+        m.shares = x.imbalance, m.stock = stock_of(x.stock), m.price = x.ref_price;
+        m.flag = x.direction;
+    }
+    Msg done() {
+        if (p) extras(m, p);
+        return m;
+    }
 };
 
 // Nine in ten frames are well formed with random fields; the rest have a random length and type.
 static std::vector<std::uint8_t> random_stream(std::size_t frames, std::uint64_t seed) {
-    static const char kTypes[] = "SRHYLVWKJhAFECXDUPQBINO";
     std::mt19937_64 rng(seed);
     std::vector<std::uint8_t> s;
     for (std::size_t i = 0; i < frames; ++i) {
         const bool good = rng() % 10 != 0;
-        const char t = kTypes[rng() % 23];
+        const char t = kTypeOrder[rng() % kTypeCount];
         const std::size_t len = good ? itch::length_of(t) : rng() % 4 == 0 ? rng() % 3 : rng() % 300;
         s.push_back(static_cast<std::uint8_t>(len >> 8));
         s.push_back(static_cast<std::uint8_t>(len));
@@ -94,8 +151,28 @@ static std::vector<std::uint8_t> random_stream(std::size_t frames, std::uint64_t
     return s;
 }
 
+// One exact-length frame per known type, with deterministic filler.
+static std::vector<std::uint8_t> stream_of_every_type() {
+    std::uint32_t seed = 0x1234'5678u;
+    auto rnd = [&seed] {
+        seed = seed * 1'664'525u + 1'013'904'223u;
+        return static_cast<std::uint8_t>(seed >> 24);
+    };
+    std::vector<std::uint8_t> s;
+    for (int i = 0; i < kTypeCount; ++i) {
+        const std::size_t len = itch::length_of(kTypeOrder[i]);
+        s.push_back(static_cast<std::uint8_t>(len >> 8));
+        s.push_back(static_cast<std::uint8_t>(len));
+        for (std::size_t j = 0; j < len; ++j) s.push_back(rnd());
+        s[s.size() - len] = static_cast<std::uint8_t>(kTypeOrder[i]);
+    }
+    return s;
+}
+
 struct Result {
     std::size_t frames = 0, ok = 0, cycles = 0, stalls = 0, lat_min = ~std::size_t{0}, lat_max = 0;
+    std::array<std::uint32_t, 24> counts{};
+    std::uint32_t types_seen = 0;
     bool pass = true;
 };
 
@@ -103,13 +180,21 @@ struct Result {
 static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t seed) {
     std::vector<Msg> want;
     std::vector<std::size_t> ends;  // offset one past each frame's last byte
+    std::array<std::uint32_t, 24> fed{};
     for (std::size_t at = 0;;) {
         itch::Frame f;
         const std::size_t used = itch::next_frame(s.data() + at, s.size() - at, f);
         if (used == 0) break;
         Expect e;
+        e.p = f.data;
         const auto st = itch::dispatch(f.data, f.size, e);
-        want.push_back(st == itch::Status::Ok ? e.m : Msg{.status = static_cast<int>(st)});
+        if (st == itch::Status::Ok) {
+            want.push_back(e.done());
+            ++fed[index_of(static_cast<std::uint8_t>(f.data[0]))];
+        } else {
+            want.push_back(Msg{.status = static_cast<int>(st)});
+            if (st == itch::Status::UnknownType) ++fed[0];
+        }
         at += used;
         ends.push_back(at);
     }
@@ -156,8 +241,20 @@ static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t s
             ++r.ok;
         }
         if (!(m == want[got])) {
-            std::fprintf(stderr, "frame %zu differs: rtl status %d type %c, expected status %d type %c\n", got,
-                         m.status, m.type, want[got].status, want[got].type);
+            std::fprintf(stderr,
+                         "frame %zu differs: rtl status %d type %c locate %u tracking %u ts %llu ref %llu "
+                         "new %llu match %llu shares %llu price %u side %c flag %u stock %016llx\n",
+                         got, m.status, m.type, m.locate, m.tracking, (unsigned long long)m.ts,
+                         (unsigned long long)m.ref, (unsigned long long)m.new_ref, (unsigned long long)m.match,
+                         (unsigned long long)m.shares, m.price, m.side, m.flag, (unsigned long long)m.stock);
+            std::fprintf(stderr,
+                         "            want status %d type %c locate %u tracking %u ts %llu ref %llu "
+                         "new %llu match %llu shares %llu price %u side %c flag %u stock %016llx\n",
+                         want[got].status, want[got].type, want[got].locate, want[got].tracking,
+                         (unsigned long long)want[got].ts, (unsigned long long)want[got].ref,
+                         (unsigned long long)want[got].new_ref, (unsigned long long)want[got].match,
+                         (unsigned long long)want[got].shares, want[got].price, want[got].side,
+                         want[got].flag, (unsigned long long)want[got].stock);
             r.pass = false;
             return r;
         }
@@ -171,10 +268,76 @@ static Result run(const std::vector<std::uint8_t>& s, bool gaps, std::uint64_t s
         std::fprintf(stderr, "rtl emitted %zu of %zu frames\n", got, want.size());
         r.pass = false;
     }
+
+    for (int i = 0; i < 24; ++i) r.counts[i] = top.out_counts[i];
+    r.types_seen = top.out_types_seen;
+    for (int i = 0; i < 24; ++i) {
+        if (r.counts[i] != fed[i]) {
+            if (i)
+                std::fprintf(stderr, "counter %c = %u, fed %u\n", kTypeOrder[i - 1], r.counts[i], fed[i]);
+            else
+                std::fprintf(stderr, "counter unknown = %u, fed %u\n", r.counts[i], fed[i]);
+            r.pass = false;
+        }
+    }
     return r;
 }
 
+// An unknown type must surface as status 3 and land in the unknown bucket, not vanish.
+static bool unknown_probe() {
+    const std::uint8_t frame[] = {0x00, 0x05, 'z', 0x11, 0x22, 0x33, 0x44};
+    Vitch_parser top;
+    top.rst = 1;
+    top.clk = 0;
+    top.eval();
+    top.clk = 1;
+    top.eval();
+    top.rst = 0;
+    top.in_valid = 1;
+    top.in_bytes = sizeof frame;
+    std::uint64_t d = 0;
+    std::memcpy(&d, frame, sizeof frame);
+    top.in_data = d;
+    top.clk = 0;
+    top.eval();
+    const bool ready = top.in_ready;
+    top.clk = 1;
+    top.eval();
+    top.in_valid = 0;
+    top.clk = 0;
+    top.eval();
+    top.clk = 1;
+    top.eval();
+    if (!ready) {
+        std::fprintf(stderr, "unknown probe: parser was not ready\n");
+        return false;
+    }
+    if (!top.out_valid || top.out_status != 3 || top.out_type != 'z') {
+        std::fprintf(stderr, "unknown probe: out_valid %d status %d type %c\n", int(top.out_valid),
+                     int(top.out_status), char(top.out_type));
+        return false;
+    }
+    if (top.out_counts[0] != 1 || top.out_types_seen != 0) {
+        std::fprintf(stderr, "unknown probe: unknown count %u, types seen %u\n", top.out_counts[0],
+                     top.out_types_seen);
+        return false;
+    }
+    return true;
+}
+
 int main(int argc, char** argv) {
+    bool pass = true;
+
+    const Result cov = run(stream_of_every_type(), false, 7);
+    if (!cov.pass || cov.types_seen != kTypeCount) pass = false;
+    std::printf("every type: frames %zu ok %zu, %s\n", cov.frames, cov.ok,
+                cov.pass && cov.types_seen == kTypeCount ? "match" : "MISMATCH");
+    std::printf("coverage: %u/%d types,", cov.types_seen, kTypeCount);
+    for (int i = 0; i < kTypeCount; ++i) std::printf(" %c=%u", kTypeOrder[i], cov.counts[i + 1]);
+    std::printf(", unknown=%u\n", cov.counts[0]);
+
+    if (!unknown_probe()) pass = false;
+
     std::vector<std::uint8_t> s;
     if (argc > 1) {
         std::ifstream f(argv[1], std::ios::binary);
@@ -182,7 +345,6 @@ int main(int argc, char** argv) {
     } else {
         s = random_stream(200'000, 1);
     }
-    bool pass = true;
     for (const bool gaps : {true, false}) {
         const Result r = run(s, gaps, 2);
         std::printf("%s: frames %zu ok %zu, %zu bytes in %zu cycles (%.2f B/cycle), stalls %zu, latency %zu-%zu cycles, %s\n",

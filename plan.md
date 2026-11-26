@@ -529,7 +529,8 @@ and undocumented. That is a capability nobody can use.
 
 ### M4.4 FPGA
 
-- [ ] Parse the full ITCH message set in RTL, with coverage stated per message type. `[W]`
+- [x] Parse the full ITCH message set in RTL, with coverage stated per message type. `[W]`
+      verified-here: /build/fpga/itch_rtl_test -> coverage: 23/23 types, S=1 R=1 H=1 Y=1 L=1 V=1 W=1 K=1 J=1 h=1 A=1 F=1 E=1 C=1 X=1 D=1 U=1 P=1 Q=1 B=1 I=1 N=1 O=1, unknown=0
 - [ ] Throughput and latency from simulation, with testbench parameters recorded. `[W]`
 - [ ] Optional synthesis report for a small part, labelled unverified on hardware. `[W]`
 

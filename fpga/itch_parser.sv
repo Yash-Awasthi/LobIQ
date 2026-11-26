@@ -1,7 +1,10 @@
 // Nasdaq TotalView-ITCH 5.0 parser for a BinaryFILE stream (2-byte big-endian length, then the
 // message). Takes up to 8 bytes per clock and emits at most one message per clock, one clock
-// after the beat that carries its last byte. Decodes the fields an order book needs (A F E C X D
-// U P Q B); other types report the header only. Matches lobiq::itch::dispatch in src/feed/itch.hpp.
+// after the beat that carries its last byte. Decodes every type lobiq::itch::dispatch accepts:
+// header fields for all of them, the order-book fields for A F E C X D U P Q B, and stock/price
+// extras for the remaining stock-level types. out_counts[i] is the number of valid messages of
+// type kTypes[i-1] seen since reset; out_counts[0] is the unknown bucket, so a frame is never
+// dropped without being counted.
 module itch_parser (
     input  logic        clk,
     input  logic        rst,
@@ -18,12 +21,17 @@ module itch_parser (
     output logic [63:0] out_ref,      // order reference; U: original reference
     output logic [63:0] out_new_ref,  // U only
     output logic [63:0] out_match,
-    output logic [63:0] out_shares,   // 64-bit for Q
+    output logic [63:0] out_shares,   // 64-bit for Q and I
     output logic [31:0] out_price,
     output logic [ 7:0] out_side,
     output logic [63:0] out_stock,    // 8 ASCII bytes in stream order, first byte lowest
-    output logic [ 7:0] out_flag      // C: printable, Q: cross type
+    output logic [ 7:0] out_flag,     // S event, H state, Y action, L participant state, V level,
+                                      // W breach level, N interest, h halt action, I direction,
+                                      // C printable, Q cross type
+    output logic [31:0] out_counts [24],  // index 0 unknown, 1..23 in the order of type_index
+    output logic [ 4:0] out_types_seen    // distinct known types with a non-zero count
 );
+
   // Body fields start after the length (2 bytes) and the header (11 bytes).
   localparam int B = 13;
 
@@ -50,6 +58,35 @@ module itch_parser (
       "P": return 44;
       "I": return 50;
       "O": return 48;
+      default: return 0;
+    endcase
+  endfunction
+
+  function automatic logic [4:0] type_index(input logic [7:0] t);
+    case (t)
+      "S": return 1;
+      "R": return 2;
+      "H": return 3;
+      "Y": return 4;
+      "L": return 5;
+      "V": return 6;
+      "W": return 7;
+      "K": return 8;
+      "J": return 9;
+      "h": return 10;
+      "A": return 11;
+      "F": return 12;
+      "E": return 13;
+      "C": return 14;
+      "X": return 15;
+      "D": return 16;
+      "U": return 17;
+      "P": return 18;
+      "Q": return 19;
+      "B": return 20;
+      "I": return 21;
+      "N": return 22;
+      "O": return 23;
       default: return 0;
     endcase
   endfunction
@@ -100,17 +137,38 @@ module itch_parser (
   wire  [ 63:0] keep = ~(64'hFFFF_FFFF_FFFF_FFFF << {in_bytes, 3'b0});
   wire  [511:0] incoming = {448'b0, in_data & keep};
 
+  logic [31:0] counts [24];
+  logic [ 4:0] seen;
+
+  always_comb begin
+    seen = '0;
+    for (int i = 1; i < 24; i++)
+      if (counts[i] != 0) seen = seen + 5'd1;
+  end
+
+  generate
+    for (genvar i = 0; i < 24; i++) begin : g_counts
+      assign out_counts[i] = counts[i];
+    end
+  endgenerate
+  assign out_types_seen = seen;
+
   always_ff @(posedge clk) begin
     if (rst) begin
       buffer <= '0;
       occ <= 0;
       skip <= 0;
       out_valid <= 0;
+      for (int i = 0; i < 24; i++) counts[i] <= '0;
     end else begin
       buffer <= (buffer >> {drop, 3'b0}) | (take ? incoming << {kept, 3'b0} : '0);
       occ <= kept + (take ? 7'(in_bytes) : 7'd0);
       skip <= skip_n;
       out_valid <= emit;
+      // Count the frame in the clock it is announced, so the bank matches the emitted stream.
+      if (emit && status == 0)
+        counts[type_index(typ)] <= counts[type_index(typ)] + 32'd1;
+      else if (emit && status == 3) counts[0] <= counts[0] + 32'd1;
     end
   end
 
@@ -166,6 +224,44 @@ module itch_parser (
           out_flag <= byte_at(buffer, B + 28);
         end
         "B": out_match <= be(buffer, B, 8);
+        "I": begin  // NOII: paired(8) imbalance(8) direction(1) stock(8) far(4) near(4) current(4)
+          out_shares <= be(buffer, B + 8, 8);
+          out_stock <= buffer[(B+17)*8+:64];
+          out_price <= 32'(be(buffer, B + 33, 4));
+          out_flag <= byte_at(buffer, B + 16);
+        end
+        "S": out_flag <= byte_at(buffer, B);      // system event code
+        "R": out_stock <= buffer[B*8+:64];
+        "H": begin                                // stock trading action: stock, state
+          out_stock <= buffer[B*8+:64];
+          out_flag <= byte_at(buffer, B + 8);
+        end
+        "Y": begin                                // reg SHO: stock, action
+          out_stock <= buffer[B*8+:64];
+          out_flag <= byte_at(buffer, B + 8);
+        end
+        "L": begin                                // market participant: mpid(4) stock(8) ...
+          out_stock <= buffer[(B+4)*8+:64];
+          out_flag <= byte_at(buffer, B + 14);
+        end
+        "V", "W": out_flag <= byte_at(buffer, B);  // MWCB level / breach level
+        "K": begin                                // IPO quoting: stock, release(4), qual(1), price(4)
+          out_stock <= buffer[B*8+:64];
+          out_price <= 32'(be(buffer, B + 13, 4));
+        end
+        "J": begin                                // LULD auction collar: stock, reference price
+          out_stock <= buffer[B*8+:64];
+          out_price <= 32'(be(buffer, B + 8, 4));
+        end
+        "h": begin                                // operational halt: stock, market, action
+          out_stock <= buffer[B*8+:64];
+          out_flag <= byte_at(buffer, B + 9);
+        end
+        "N": begin                                // RPII: stock, interest flag
+          out_stock <= buffer[B*8+:64];
+          out_flag <= byte_at(buffer, B + 8);
+        end
+        "O": out_stock <= buffer[B*8+:64];         // DLCR: stock first
         default: ;
       endcase
   end
