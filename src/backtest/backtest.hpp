@@ -116,6 +116,9 @@ class Backtest {
     // Quote changes within this many ticks of a working order keep the order (churn control).
     void set_hysteresis(std::uint32_t ticks) { hysteresis_ = ticks; }
 
+    // Stop after this many records (0 = the whole store). A real day is hundreds of millions.
+    void set_max_messages(std::uint64_t n) { max_messages_ = n; }
+
     // target: the traded symbol's locate; index: locates feeding cross-asset features.
     Summary run(const std::string& store, std::uint16_t target, std::vector<std::uint16_t> index) {
         std::vector<std::uint16_t> all{target};
@@ -132,6 +135,8 @@ class Backtest {
         data::Record rec{};
         std::uint16_t loc;
         while (rd.next(rec, loc)) {
+            if (max_messages_ != 0 && seen_ >= max_messages_) break;
+            ++seen_;
             const std::uint64_t ts = itch::detail::read_header(rec.data).timestamp;
             drain(ts, false);
             const std::size_t slot =
@@ -429,6 +434,8 @@ class Backtest {
     std::int64_t inventory_ = 0;  // as the strategy knows it from reports
     std::uint64_t next_tag_ = 0, now_ = 0;
     std::uint32_t hysteresis_ = 0;
+    std::uint64_t max_messages_ = 0;  // 0 = the whole store
+    std::uint64_t seen_ = 0;
     std::uint64_t max_ref_ = 0;
     bool opened_ = false;                     // the arrival price is known
     std::uint64_t volume_at_open_ = 0;        // market volume when the window opened

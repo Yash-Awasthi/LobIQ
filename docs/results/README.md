@@ -20,6 +20,7 @@ which rows belong here.
 | execution-quality.md | SEC Rule 605-style execution quality for the whole Nasdaq tape of one real day, not for our own orders. | measured-with-caveat |
 | findings.md | The ledger: every number the repository asserts, with the command and commit that backs it. | measured-with-caveat |
 | gate.md | Every tool on one bounded workload, with cachegrind instructions gated in CI and wall-clock ns/event published ungated. | measured-with-caveat |
+| latency-ladder-real.md | The maker and execution latency ladders on the first 2,000,000 records of SPY on a public Nasdaq sample day: spread capture halves near 2.33 ms, shortfall is flat at 12.63-12.65 bp. | measured-with-caveat |
 | lead-lag.md | How often one symbol's mid moves are followed within 1 s by another's, against a 2 s placebo. | measured-with-caveat |
 | leader-walkforward.md | The maker's leader filter, chosen on train days and scored on test days, with paired bootstrap intervals. | measured-with-caveat |
 | maker-walkforward-2019.md | The imbalance maker threshold picked on 2025 train days and scored on the 2019-10-18 test day, under three fee and rebate caps. | measured-with-caveat |

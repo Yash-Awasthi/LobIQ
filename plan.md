@@ -345,9 +345,10 @@ only surviving bugs are the ones found outside CI.
 
 ### M1.5 Publish the evidence the v1.8 work only asserts
 
-- [ ] The ladder is flat below 250 µs on synthetic days because `gen_day` prints ~16 events/s. Add a
+- [x] The ladder is flat below 250 µs on synthetic days because `gen_day` prints ~16 events/s. Add a
       real-day ladder (bounded to the first N million messages) and publish where it bends — this
       needs the D15 reversal in §8. `[D]`
+      verified-here: `itch_latency /build/data/store-01302019 SPY naive --points 0,5,10,25,50,100,250,500,1000,2500 --max-messages 2000000` -> `window: first 2000000 records of the store`; spread capture 6267.98 USD at 0 us and 3101.19 at 2500 us, so half of the zero-latency value is crossed at ~2.33 ms by interpolation between the 500 us and 2500 us knots; fills 22756 -> 18417; the same run at 3000000 records equals the unbounded SPY slice (35703 fills), so the window is real; execution arm `twap qty=50000 max_position=50000 kill_loss=100000000000` moves IS 12.630 -> 12.649 bp over the same band; published in docs/results/latency-ladder-real.md; D36 records the D15 amendment.
 - [ ] Execution shortfall on three real days with different drift signs, published together so the
       result is not one-sided. `[C]`
 - [x] `docs/results/execution-quality.md` says which number is synthetic and which is real. `[C]`
@@ -679,11 +680,10 @@ reasons are the point, so nothing here is a backlog item):
 1. **D13 — studio surface.** M4.1 (run queue, comparison, favourites, export) is new web surface.
    Either write the ADR that supersedes D13 for *read-and-drive* studio features and strike the one
    clause, or drop M4.1. Nothing in Phase 0 needs it.
-2. **D15 — ITCH frozen.** M1.5 and M5.1 need replayed real days. Note the precedent: v1.8 already
-   added observational counters (`traded_volume`/`traded_notional`) to the replay exchange because
-   execution could not be measured without them. Either that is the sanctioned form of D15 work
-   (observational only, tests green, demo totals unchanged) or it was a violation to be recorded —
-   the ADR should say which, and M1.5 follows it.
+2. **D15 — ITCH frozen.** Resolved 2026-11-26 by D36 in `docs/exec/DECISIONS.md`: reading public
+   real days with the replay and backtest for measurement is sanctioned observational work, on
+   the v1.8 precedent, bounded by "publish the day and the window, tests stay green, demo
+   totals unchanged". M1.5 and M5.1 follow it.
 3. **`kill_loss` default.** A parent order larger than about $5,000 of risk gets stopped part way at
    the current default. Keep it (a parent should not be exempt from risk) and document it, or give
    `itch_backtest` a higher default when `qty=` is present. This plan assumes keep-and-document.

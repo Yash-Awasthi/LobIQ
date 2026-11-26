@@ -331,6 +331,9 @@ PnL, where a maker's edge goes, and IS, where a taker's cost comes from. Two hon
 is already losing at zero latency has no edge to lose, and the tool says so instead of naming a
 breakeven the ladder never crossed. And a sub-millisecond ladder cannot bend on a day that prints one
 event every 62 ms; the synthetic day does exactly that, a real day at ~36k events/s does not.
+`--max-messages N` bounds every replay in the ladder to the first $N$ records of the store, so a real
+day can be swept without replaying all of it; the bound is printed as the run's window, and a number
+measured inside it is a number about that window, not about the whole day.
 
 **From a ladder to a budget.** A curve says where something is; a desk needs where it crosses
 something. `itch_latency --budget --target-bp Z` answers with two interpolations, both in
