@@ -1,8 +1,9 @@
-﻿# The default target is the dev image: the compiler, vcpkg's dependencies, a warm ccache and the
-# release tree ctest already ran, all under /src. The runtime image is the release stage; it holds
-# the built tools, the studio and the sample data, and writes ./out:
+﻿# Two variants, both from this file: `dev` (the default, last stage) has the compiler, vcpkg, the
+# warm ccache and the tested release tree under /src; `slim` is the runtime stage (also published as
+# `release`, the name CI builds) with the built tools, the studio and the sample data, and writes
+# ./out. Tags carry the commit: lobiq-dev:<sha12> and lobiq-slim:<sha12>.
 #   podman build -t lobiq-dev .
-#   podman build --target release -t lobiq .
+#   podman build --target slim -t lobiq-slim .
 #   podman run --rm --read-only --cap-drop=ALL --security-opt=no-new-privileges \
 #     --tmpfs /tmp -v "$PWD/out:/lobiq/out" lobiq
 # Web UI: podman run --rm -p 8000:8000 --read-only --cap-drop=ALL lobiq lobiq studio --bind 0.0.0.0,
@@ -46,6 +47,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends libssl3t64 ca-c
     # writes to are the only ones it owns.
     && useradd --create-home --uid 10001 --shell /usr/sbin/nologin lobiq
 WORKDIR /lobiq
+# scripts/lobiq reports this when there is no git history; the build stage takes the same argument.
+ARG LOBIQ_COMMIT=unknown
+ENV LOBIQ_COMMIT=$LOBIQ_COMMIT
 COPY --from=build /src/build/release/apps/ build/release/apps/
 COPY --from=build /src/scripts/ scripts/
 COPY --from=build /src/config/ config/
@@ -62,6 +66,10 @@ ENV PATH=/lobiq/scripts:/lobiq/build/release/apps:$PATH LOBIQ_BIN=/lobiq/build/r
 USER lobiq
 EXPOSE 8000
 CMD ["scripts/demo/all.sh", "/lobiq/out"]
+
+# The `-slim` tag target: the runtime stage under the variant name the plans and scripts use. CI and
+# the release jobs keep building `--target release`, which is the same stage.
+FROM release AS slim
 
 # The last stage, so a plain `build` makes the image a developer can use: no second copy of vcpkg or
 # of the dependencies, and the build tree is the one the tests above passed on.

@@ -554,7 +554,8 @@ and undocumented. That is a capability nobody can use.
       verified-here: `cmake -S /src -B /build/static -G Ninja -DCMAKE_BUILD_TYPE=Release -DLOBIQ_STATIC_RUNTIME=ON -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed && cmake --build /build/static --target itch_backtest && ldd /build/static/apps/itch_backtest` -> ldd lists only linux-vdso.so.1, libm.so.6, libc.so.6 and /lib64/ld-linux-x86-64.so.2 (no libstdc++, no libgcc_s); no-arg run prints 'usage: itch_backtest <store-dir> <symbol|locate>[,...] <strategy> [key=value ...] [--report DIR]' and exits 2; with the option OFF build.ninja has no -static-libstdc++
 - [x] `lobiq --version --build-info`: commit, compiler, flags, vcpkg baseline. `[W]`
       verified-here: `bash scripts/lobiq --version --build-info` -> commit 2dc2b16ef7d4, build tree build/release, compiler GNU 13.3.0, flags -O3 -DNDEBUG, vcpkg baseline 001713e802f5cf619a64461b918161be6a0634f0; `--version --bogus` exits 2
-- [ ] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
+- [x] Container variants `-slim` and `-dev`, pinned by digest. `[W]`
+      verified-here: bash scripts/image_digest.sh --check -> image_digest: 3 FROM pin(s) checked, all pinned and current; docker run --rm --memory 4g --cpus 4 lobiq-slim:5bfaaad0b12e lobiq --version -> lobiq 5bfaaad0b12e; docker run --rm --memory 4g --cpus 4 lobiq-slim:5bfaaad0b12e itch_backtest on the synthetic day -> total_usd 5610.80; ctest --test-dir build/release -E '^Repo\.Facts$' -j4 in lobiq-dev -> 100% tests passed, 0 tests failed out of 457
 
 ---
 
