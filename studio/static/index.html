@@ -334,9 +334,14 @@
 <section id="jobs" class="tab">
   <div class="panel">
     <h2>Jobs</h2>
-    <div class="scroll"><table id="jobtable"><thead><tr><th>#</th><th>Command</th><th>Status</th><th class="n">Time</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="row between">
+      <p class="muted">Tick two finished runs to compare their parameters, throughput and totals side by side.</p>
+      <button type="button" id="job-compare">Compare selected</button>
+    </div>
+    <div class="scroll"><table id="jobtable"><thead><tr><th></th><th>#</th><th>Command</th><th>Status</th><th class="n">Time</th><th></th></tr></thead><tbody></tbody></table></div>
     <pre id="job-log" class="log"></pre>
   </div>
+  <div id="job-compare" class="panel" hidden></div>
 </section>
 
 </main>

@@ -72,6 +72,7 @@ th { color: var(--muted); font-weight: 500; font-size: var(--fs-sm); }
 th[data-k] { cursor: pointer; } th.sorted { color: var(--fg); }
 .n, table.lb td:nth-child(n+5) { text-align: right; }
 tr.click { cursor: pointer; } tr.click:hover td { background: var(--bg); }
+tr.diff td:first-child { color: var(--link); font-weight: 600; }
 .scroll { overflow-x: auto; }
 .cards { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: var(--sp-5); margin-bottom: var(--sp-8); }
 .cards.small { margin-top: var(--sp-7); grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }

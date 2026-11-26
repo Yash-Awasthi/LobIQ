@@ -564,6 +564,132 @@ def leaderboard():
     return rows
 
 
+# The totals a comparison pins, in the order they are shown. Values stay exactly as summary.csv wrote
+# them (strings), so the comparison groups can never rescale or round a number behind the reader's back.
+COMPARE_TOTALS = ("total_usd", "fees_usd", "fills", "orders", "cancels", "events", "volume_shares",
+                  "max_abs_inventory", "diverted_shares")
+
+
+def compare_params(spec):
+    """A run's parameters from its spec as name/value pairs, or None when no spec was recorded.
+
+    Only what the spec holds appears here: the report directories on disk carry no parameter file, so a
+    run restored from one has no parameters rather than the defaults its strategy happens to have today.
+    """
+    if not isinstance(spec, dict) or not spec:
+        return None
+    rows = []
+    kind = spec.get("kind")
+    if isinstance(kind, str) and kind:
+        rows.append({"name": "kind", "value": kind})
+    for name in sorted(spec):
+        if name == "kind":
+            continue
+        v = spec[name]
+        if v in (None, "", []):
+            continue
+        if isinstance(v, list):
+            v = ", ".join(str(x) for x in v)
+        elif isinstance(v, bool):
+            v = "yes" if v else "no"
+        else:
+            v = str(v)
+        rows.append({"name": name, "value": v})
+    return rows
+
+
+def compare_run(rec):
+    """One side of a comparison. A field the run never recorded is null and named in not_recorded;
+    nothing here fills an unknown with a zero or a guessed value."""
+    spec = rec.get("spec")
+    params = compare_params(spec)
+    summary = rec.get("summary") if isinstance(rec.get("summary"), dict) else {}
+    started, ended = rec.get("started"), rec.get("ended")
+    try:
+        elapsed = float(ended) - float(started) if started is not None and ended is not None else None
+    except (TypeError, ValueError):
+        elapsed = None
+    if elapsed is not None and elapsed < 0:
+        elapsed = None
+    try:
+        events = int(float(summary["events"])) if summary.get("events") is not None else None
+    except (TypeError, ValueError):
+        events = None
+    throughput, why = None, None
+    if elapsed is None:
+        why = "elapsed time was not recorded"
+    elif elapsed == 0:
+        why = "elapsed time was zero"
+    elif events is None:
+        why = "the report records no event count"
+    else:
+        throughput = {"events": events, "per_s": events / elapsed}
+    totals = {k: summary[k] for k in COMPARE_TOTALS if k in summary}
+    not_recorded = {}
+    if params is None:
+        not_recorded["parameters"] = "no parameter file was recorded for this run"
+    if throughput is None:
+        not_recorded["throughput"] = why
+    if not totals:
+        not_recorded["totals"] = "no report summary was found for this run"
+    args = rec.get("args")
+    return {"id": rec.get("id"), "label": f"run {rec.get('id')}", "parameters": params, "elapsed_s": elapsed,
+            "throughput": throughput, "totals": totals, "not_recorded": not_recorded,
+            "command": "lobiq " + " ".join(str(a) for a in args) if isinstance(args, list) and args else None}
+
+
+def compare_payload(a, b):
+    """Two runs side by side: each parameter with both values and whether they differ, then the pinned
+    totals. Pure over the two records, so a test can drive it without a server."""
+    runs = [compare_run(a), compare_run(b)]
+    names = []
+    for r in runs:
+        for p in r["parameters"] or []:
+            if p["name"] not in names:
+                names.append(p["name"])
+
+    def value(run, name):
+        for p in run["parameters"] or []:
+            if p["name"] == name:
+                return p["value"]
+        return None
+
+    params = [{"name": n, "a": value(runs[0], n), "b": value(runs[1], n),
+               "differ": value(runs[0], n) != value(runs[1], n)} for n in names]
+    keys = [k for k in COMPARE_TOTALS if k in runs[0]["totals"] or k in runs[1]["totals"]]
+    totals = [{"name": k, "a": runs[0]["totals"].get(k), "b": runs[1]["totals"].get(k),
+               "differ": runs[0]["totals"].get(k) != runs[1]["totals"].get(k)} for k in keys]
+    return {"runs": runs, "params": params, "totals": totals}
+
+
+def _report_summary(report):
+    """The summary.csv beside a job's report, as recorded; {} when the report or the file is gone."""
+    if not report:
+        return {}
+    d = report if os.path.isabs(report) else os.path.join(ROOT, report)
+    p = os.path.join(d, "summary.csv")
+    try:
+        return metrics.read_kv(p) if os.path.isfile(p) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def compare_source(ref):
+    """The run a comparison names: a queued job by id, or a report directory under a served tree
+    (`/files/reports/...`). None when neither exists."""
+    if re.fullmatch(r"\d+", ref or ""):
+        job = JOBS.get(int(ref))
+        if job is None:
+            return None
+        return {"id": job.id, "spec": job.spec, "args": job.args, "started": job.started,
+                "ended": job.ended, "summary": _report_summary(job.report)}
+    tree, _, sub = (ref or "").removeprefix("/files/").partition("/")
+    d = resolve(tree, sub) if ref.startswith("/files/") else None
+    if d and os.path.isdir(d) and os.path.isfile(os.path.join(d, "summary.csv")):
+        return {"id": ref, "spec": None, "args": None, "started": None, "ended": None,
+                "summary": _report_summary(d)}
+    return None
+
 
 def noscript_html(rows=None, limit=50):
     """The leaderboard as plain HTML for a reader with JavaScript off: one <noscript> block the
@@ -747,6 +873,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, paper_reports())
             if p == "/api/leaderboard":
                 return self._json(200, leaderboard())
+            if p == "/api/compare":
+                a, b = q.get("a"), q.get("b")
+                if not a or not b:
+                    raise BadRequest("a and b are required")
+                ra, rb = compare_source(a), compare_source(b)
+                if ra is None or rb is None:
+                    return self._send(404, {"error": f"no run {a if ra is None else b}"})
+                return self._json(200, compare_payload(ra, rb))
             if p == "/api/report":
                 tree, _, sub = q.get("path", "").removeprefix("/files/").partition("/")
                 d = resolve(tree, sub)

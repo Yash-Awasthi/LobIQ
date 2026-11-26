@@ -113,6 +113,40 @@ function runJob(spec, logEl, statusEl) {
   })).catch(e => { setState(statusEl, 'error', e.message); toast(e.message, true); });
 }
 
+// Two finished runs side by side (row 6). /api/compare sends null for a field a run never recorded and
+// names it in not_recorded; the page shows a dash there and never fills the gap with a guess.
+const PICK = new Set();
+const dash = v => v == null || v === '' ? '<span class="muted">–</span>' : esc(v);
+function compareRow(name, a, b, differ) {
+  return `<tr${differ ? ' class="diff"' : ''}><td>${differ ? '≠ ' : ''}${esc(name)}</td><td>${dash(a)}</td><td>${dash(b)}</td></tr>`;
+}
+function renderCompare(c) {
+  const [a, b] = c.runs;
+  const el = $('#job-compare');
+  const head = `<thead><tr><th></th><th>${esc(a.label)}</th><th>${esc(b.label)}</th></tr></thead>`;
+  const body = rows => rows.length ? rows.join('') : '<tr><td colspan="3" class="muted">–</td></tr>';
+  const sec = (title, rows) => `<h3>${esc(title)}</h3><div class="scroll"><table>${head}<tbody>${body(rows)}</tbody></table></div>`;
+  const throughput = r => r.throughput
+    ? `${fmt(r.throughput.per_s, 3)} events/s (${r.throughput.events.toLocaleString()} events / ${fmt(r.elapsed_s, 3)} s)`
+    : null;
+  const missing = [];
+  for (const r of [a, b]) for (const [field, why] of Object.entries(r.not_recorded || {}))
+    missing.push(`${r.label}: ${field} not recorded (${why})`);
+  el.hidden = false;
+  el.innerHTML = `<h2>Two runs side by side</h2>
+    ${sec('Run', [compareRow('command', a.command, b.command, false), compareRow('throughput', throughput(a), throughput(b), false)])}
+    ${sec('Parameters', c.params.map(p => compareRow(p.name, p.a, p.b, p.differ)))}
+    ${sec('Totals, as the report wrote them', c.totals.map(t => compareRow(t.name, t.a, t.b, t.differ)))}
+    ${missing.length ? `<p class="muted">${missing.map(esc).join('; ')}.</p>` : ''}`;
+  reveal(el);
+}
+$('#job-compare').onclick = async () => {
+  const ids = [...PICK];
+  if (ids.length !== 2) return toast('Tick exactly two finished runs to compare');
+  try { renderCompare(await api('/api/compare?' + new URLSearchParams({a: ids[0], b: ids[1]}))); }
+  catch (e) { toast(e.message, true); }
+};
+
 // Overview, days, runs, jobs.
 let STATE = null;
 async function refresh() {
@@ -146,15 +180,16 @@ async function refresh() {
   $$('[data-review]').forEach(b => b.onclick = () => runJob({kind: 'review', run: b.dataset.review}, $('#job-log')).then(() => show('jobs')));
   $$('[data-kill]').forEach(b => b.onclick = () => confirm('Trip the kill switch for run ' + b.dataset.kill + '? Every paper order is cancelled.') &&
     api('/api/kill', {run: b.dataset.kill}).then(() => toast('Kill switch set'), e => toast(e.message, true)));
-  const row = j => `<tr><td>${j.id}</td><td><code>lobiq ${esc(j.args.join(' '))}</code></td>
+  const row = j => `<tr><td><input type="checkbox" data-pick="${j.id}" ${PICK.has(j.id) ? 'checked' : ''} aria-label="pick run ${j.id} for comparison"></td><td>${j.id}</td><td><code>lobiq ${esc(j.args.join(' '))}</code></td>
     <td class="${j.running ? '' : j.rc === 0 ? 'pos' : 'neg'}">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'exit ' + j.rc}</td>
     <td class="n">${fmt(((j.ended || Date.now() / 1000) - j.started), 1)} s</td>
     <td>${j.report ? `<a href="${j.report}" target="_blank">report</a> ` : ''}<button class="link" data-log="${j.id}">log</button>
     ${j.running ? `<button class="link danger" data-cancel="${j.id}">stop</button>` : ''}</td></tr>`;
-  $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="5">' + LobiqUI.stateHtml('empty', 'No jobs yet.') + '</td></tr>';
+  $('#jobtable tbody').innerHTML = s.jobs.map(row).join('') || '<tr><td colspan="6">' + LobiqUI.stateHtml('empty', 'No jobs yet.') + '</td></tr>';
   $('#recent').innerHTML = s.jobs.slice(0, 6).map(j => `<li><code>lobiq ${esc(j.args.join(' '))}</code> <span class="muted">${j.running ? 'running' : j.rc === 0 ? 'ok' : 'failed'}</span></li>`).join('') || '<li>' + LobiqUI.stateHtml('empty', 'None.') + '</li>';
   $$('[data-log]').forEach(b => b.onclick = async () => { show('jobs'); $('#job-log').textContent = (await api('/api/jobs/' + b.dataset.log)).lines.join('\n'); });
   $$('[data-cancel]').forEach(b => b.onclick = () => api(`/api/jobs/${b.dataset.cancel}/cancel`, {}).then(refresh));
+  $$('[data-pick]').forEach(c => { c.onclick = e => e.stopPropagation(); c.onchange = () => c.checked ? PICK.add(+c.dataset.pick) : PICK.delete(+c.dataset.pick); });
   LobiqTables.enhanceAll();
 }
 
