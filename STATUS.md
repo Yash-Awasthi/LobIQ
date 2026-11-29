@@ -23,24 +23,21 @@ tag publishes a release with Linux binaries.
 <!-- facts:begin (scripts/repo_facts.sh --write) -->
 | what | count | how |
 |---|---|---|
-| test cases | **448** | `ctest -N` on the configured tree |
+| test cases | **466** | `ctest -N` on the configured tree |
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **11** | names in `CMakePresets.json` |
-| source lines | **41946** | `git ls-files` over first-party sources |
+| source lines | **50077** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the
 tree and run `scripts/repo_facts.sh --build build/release --write`.
 <!-- facts:end -->
 
-The `windows` job is the owner's own OS: `windows-latest`, the release preset, MSVC through
-`ilammy/msvc-dev-cmd`, the vcpkg baseline from `vcpkg.json`, then `ctest`, `scripts/check_cli.sh` and
-`scripts/findings.sh --check`. **needs-verify:** the first green run: the job was written and its YAML
-and every `run:` block validated offline (`tests/ci_jobs.sh` counts 11 jobs and checks the `windows`
-one; `bash -n` passes on every block), but it has not executed on a runner yet. Seven shell-script
-smoke tests are not registered on Windows because the scripts name binaries without the `.exe` suffix;
-`tests/CMakeLists.txt` prints that at configure time.
+The tree is POSIX-only: the book's pool is an `mmap` mapping, the doorbell is an `eventfd`, and the
+network layer is POSIX sockets, so every CI job runs on `ubuntu-24.04` and the container image is the
+supported path on Windows and macOS. `tests/ci_jobs.sh` counts 10 jobs and checks that every one runs
+on an Ubuntu runner.
 
 ## Verification (2026-11-23, container, v1.8 execution work)
 

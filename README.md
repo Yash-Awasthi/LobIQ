@@ -133,12 +133,13 @@ lobiq today                                              # the newest day Nasdaq
 | ubuntu-24.04 | clang-18 | release, asan, ubsan, tsan | .github/workflows/ci.yml build matrix |
 | ubuntu-24.04 | gcc-14 | release, debug | .github/workflows/ci.yml build matrix |
 | ubuntu-24.04 | clang-20 | release, debug | .github/workflows/ci.yml build matrix |
-| windows-latest | msvc | release | .github/workflows/ci.yml windows job |
 | any | CMake 3.28, C++23 (the floor) | every preset | CMakeLists.txt, README |
 | any | CPU features | not asserted | measured only on one laptop, docs/exec/HW.md (H4) |
 | any | kernel | not asserted | measured only on one laptop, docs/exec/HW.md (H7) |
 
-The first five rows are the CI matrix in .github/workflows/ci.yml; the last three are not asserted by CI.
+The first four rows are the CI matrix in .github/workflows/ci.yml; the last three are not asserted by
+CI. The tree is POSIX-only (an `mmap` pool, an `eventfd` doorbell, POSIX sockets); on Windows and macOS
+the container image is the supported path.
 
 Contributing, including the line-ending rule that makes a Windows clone run the same suite as CI:
 [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -148,11 +149,11 @@ Contributing, including the line-ending rule that makes a Windows clone run the 
 <!-- facts:begin (scripts/repo_facts.sh --write) -->
 | what | count | how |
 |---|---|---|
-| test cases | **448** | `ctest -N` on the configured tree |
+| test cases | **466** | `ctest -N` on the configured tree |
 | tools | **32** | `add_executable` in `apps/CMakeLists.txt` |
 | fuzzers | **5** | `add_executable` in `fuzz/CMakeLists.txt` |
 | CMake presets | **11** | names in `CMakePresets.json` |
-| source lines | **41946** | `git ls-files` over first-party sources |
+| source lines | **50077** | `git ls-files` over first-party sources |
 | dependencies | **6** | `vcpkg.json`: gtest, benchmark, zstd, lz4, zlib-ng, rapidcheck, pinned to `001713e` |
 
 `scripts/repo_facts.sh` counted these; no number above is typed by hand. To move one, change the

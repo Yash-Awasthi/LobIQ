@@ -131,6 +131,15 @@ machine() {  # what a number is only meaningful with; counts do not need it, but
         "$(git rev-parse --short HEAD 2>/dev/null || echo uncommitted)"
 }
 
+result_header() {  # the nine fields scripts/result_header.sh --check requires of every result document
+    local cpu
+    cpu=$(awk -F: 'tolower($1) ~ /model name/ { sub(/^ +/, "", $2); print $2; exit }' /proc/cpuinfo 2>/dev/null || true)
+    printf '<!-- result-header\nmachine: %s, %s\ndate: %s\ncommit: %s\n' \
+        "${cpu:-unknown}" "$(uname -sr)" "$(date -u +%F)" "$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    printf 'seed: none\ntrain: none\ntest: none\nchosen: none\n'
+    printf 'command: scripts/bench_gate.sh --write\nraw: docs/results/gate.tsv\n-->\n\n'
+}
+
 thousands() {  # 1234567 -> 1,234,567. Not sed: sed -E ':a; s/\B([0-9]{3})/\1,/; ta' loops forever
                # on GNU sed 4.9, because the last no-op match still counts as a substitution.
     awk -v n="$1" 'BEGIN {
@@ -224,9 +233,12 @@ run_all "$tmp/measured.tsv" "$tmp/table.md"
 
 if [ "$mode" = --write ]; then
     {
-        cat <<'HEADER'
+        cat <<'TITLE'
 # The gate
 
+TITLE
+        result_header
+        cat <<'HEADER'
 Every tool on one bounded workload, two columns with two different guarantees.
 
 **instructions** — cachegrind counts retired instructions, which do not depend on the machine,

@@ -1,4 +1,4 @@
-if(LOBIQ_STATIC_RUNTIME)
+if(LOBIQ_STATIC_RUNTIME AND NOT MSVC)
   add_link_options(-static-libstdc++ -static-libgcc)
 endif()
 

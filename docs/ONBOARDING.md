@@ -10,7 +10,7 @@ CONTRIBUTING.md has the rules; this page has the path.
 | | Linux / WSL2 | Windows |
 |---|---|---|
 | Runtime | Docker (or Podman) | Docker Desktop |
-| Native toolchain, optional | GCC 13+ or Clang 18+, CMake 3.28+, Ninja, OpenSSL headers | MSVC 2022 + Ninja, or just the container |
+| Native toolchain, optional | GCC 13+ or Clang 18+, CMake 3.28+, Ninja, OpenSSL headers | the container (the C++ tools are POSIX-only, not built with MSVC) |
 | Scripts | bash, git | git for Windows (Git Bash: `scripts/lobiq` is a bash script) |
 | Studio | Python 3.10+ | Python 3.10+ and Git Bash on `PATH` |
 
@@ -35,8 +35,8 @@ docker build -f Dockerfile.dev -t lobiq-dev .  # 3-6 min cold, once; ~2 GB, the 
 docker run --rm -it -v "$PWD:/work" -w /work lobiq-dev bash
 ```
 
-Inside it, steps 4-6 run as printed. On Windows this is the only supported path for the C++ tools
-unless you install MSVC; the `windows` CI job is what keeps MSVC honest.
+Inside it, steps 4-6 run as printed. On Windows and macOS this is the only supported path for the C++
+tools: the tree is POSIX-only, so there is no MSVC build.
 
 ## 4. Configure (2 s in the container, 1-3 min when vcpkg must build the six dependencies)
 

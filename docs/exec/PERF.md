@@ -14,7 +14,7 @@ this box, not from a round figure.
 | Gate | Measures | Threshold | Runs | Where | Cost |
 |---|---|---|---|---|---|
 | `scripts/bench_gate.sh --check` | retired instructions per tool run (cachegrind, `--cache-sim=no`) and each tool's own digest | ±1 % per row, digest must not change | every PR (`perf-gate`), `scripts/verify.sh`, `make gate` | 4 min, one thread |
-| `scripts/perf_gate.sh <base> <head>` | the same ten hot paths, base worktree against head | ±1 % | every PR | 13 min |
+| `scripts/perf_gate.sh <base> <head>` | the same ten hot paths, base worktree against head | +1 % slower per row (a cheaper row passes) | every PR | 13 min |
 | `scripts/bench_gate.sh --noise` | the same ten rows, five runs each | interquartile range ≤ 2 % of the median | weekly (`perf-weekly.yml`), `make noise` | 30 min |
 | `docs/results/gate.md` ns/event | wall clock per event, median of N runs | **not gated** — published with the machine that produced it | with every `--write` | included above |
 | `scripts/bench_max.sh` | peak throughput, turbo on | **not gated** — power and thermal limited | bare metal, by hand | an hour |

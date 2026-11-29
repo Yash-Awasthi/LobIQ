@@ -12,9 +12,18 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # fixing: a pile of 1,807 sign-conversion warnings is a project, and a project needs a ratchet before it
 # needs a hero. scripts/warnings.sh keeps the count from growing.
 option(LOBIQ_WERROR "Treat warnings as errors" ON)
-add_compile_options(-Wall -Wextra)
-if(LOBIQ_WERROR)
-  add_compile_options(-Werror)
+# The same policy in two dialects: MSVC's levels are cumulative, so /W4 is the whole of -Wall -Wextra
+# and /WX is -Werror. Passing the GCC spelling to cl is what broke the Windows job first.
+if(MSVC)
+  add_compile_options(/W4 /permissive-)
+  if(LOBIQ_WERROR)
+    add_compile_options(/WX)
+  endif()
+else()
+  add_compile_options(-Wall -Wextra)
+  if(LOBIQ_WERROR)
+    add_compile_options(-Werror)
+  endif()
 endif()
 
 option(LOBIQ_FUZZ "Build libFuzzer targets (clang only)" OFF)
@@ -31,8 +40,15 @@ option(LOBIQ_STATIC_RUNTIME "Link the apps against static libstdc++/libgcc" OFF)
 # so the flags below are the whole job and the digest is checked by scripts/reproduce.sh.
 option(LOBIQ_REPRODUCIBLE "Map the build path out and drop the build id" ON)
 if(LOBIQ_REPRODUCIBLE)
-  add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
-  add_link_options(-Wl,--build-id=none)
+  if(MSVC)
+    # /pathmap is -ffile-prefix-map; /Brepro drops the timestamp and the absolute paths the linker
+    # would otherwise write into the image.
+    add_compile_options("/pathmap:${CMAKE_SOURCE_DIR}=." "/pathmap:${CMAKE_BINARY_DIR}=.")
+    add_link_options(/Brepro)
+  else()
+    add_compile_options(-ffile-prefix-map=${CMAKE_SOURCE_DIR}=. -ffile-prefix-map=${CMAKE_BINARY_DIR}=.)
+    add_link_options(-Wl,--build-id=none)
+  endif()
 endif()
 
 find_program(CCACHE ccache)

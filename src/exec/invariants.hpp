@@ -52,9 +52,15 @@ inline std::string Violation::describe() const {
 inline std::vector<Violation> check_invariants(const Oms& oms, const Ledger& ledger, InvariantScope scope = InvariantScope::All) {
     std::vector<Violation> out;
     const std::uint32_t nt = oms.token_count() > ledger.tokens() ? oms.token_count() : ledger.tokens();
-    std::vector<Qty> reserved_pos(nt, 0);
-    std::vector<Usd> open_buy(nt, 0);
-    std::vector<std::uint32_t> open_count(nt, 0);
+    // The Debug checker runs after every OMS transition, so the per-token sums reuse one buffer per
+    // thread instead of allocating three vectors per call: `assign` on a grown buffer does not allocate
+    // and the steady-state allocation test holds in Debug too.
+    static thread_local std::vector<Qty> reserved_pos;
+    static thread_local std::vector<Usd> open_buy;
+    static thread_local std::vector<std::uint32_t> open_count;
+    reserved_pos.assign(nt, 0);
+    open_buy.assign(nt, 0);
+    open_count.assign(nt, 0);
     Usd reserved_cash = 0;
     std::uint32_t live = 0;
     Usd fill_notional = 0, fill_fees = 0;

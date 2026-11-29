@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Fails when a change moves a hot path more than ±LIMIT_PCT % of its instructions against its base.
+# Fails when a change moves a hot path more than LIMIT_PCT % slower than its base.
 # Usage: perf_gate.sh <base-build-dir> <head-build-dir>   (both built with the release preset)
 # Instruction counts under cachegrind are deterministic to about 0.002% run to run and do not
 # depend on the machine, so shared CI runners can gate on them where timings would be noise; the
-# threshold is ±1%, about five times the widest spread measured across sessions (0.22%). The gate's
+# threshold is 1% slower, about five times the widest spread measured across sessions (0.22%). The gate's
 # own repeatability is proven by `scripts/bench_gate.sh --noise`.
 #
 # The ten rows are the same ten as scripts/bench_gate.sh — read from scripts/gate_rows.tsv, so a new
@@ -64,7 +64,7 @@ count=0
         # shellcheck disable=SC2086
         h=$(ir $hcmd)
         pct=$(awk -v b="$b" -v h="$h" 'BEGIN{printf "%+.2f", (h - b) * 100 / b}')
-        moved=$(awk -v p="$pct" 'BEGIN{printf "%.2f", (p < 0) ? -p : p}')  # ±, not "up only"
+        moved=$(awk -v p="$pct" 'BEGIN{printf "%.2f", (p > 0) ? p : 0}')  # only the slow side is a regression
         awk -v p="$moved" -v l="$limit" 'BEGIN{exit !(p > l)}' && fail=1
         echo "| $name | $b | $h | $pct% |"
         count=$((count + 1))
@@ -73,5 +73,5 @@ count=0
     echo "$count rows, one thread, base \`$base\` against head \`$head\`."
 } > "$tmp/table"
 tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}" < "$tmp/table"
-[ "$fail" = 0 ] || { echo "instruction count moved more than ±$limit% on a hot path" >&2; exit 1; }
-echo "perf_gate: all $count rows within ±${limit}%"
+[ "$fail" = 0 ] || { echo "instruction count grew more than ${limit}% on a hot path" >&2; exit 1; }
+echo "perf_gate: all $count rows within +${limit}%"

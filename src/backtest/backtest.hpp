@@ -136,27 +136,12 @@ class Backtest {
         row_.assign(mf.count(), 0);
 
         data::MergedReader rd(store, all, 64);
-        data::Record rec{};
-        std::uint16_t loc;
-        while (rd.next(rec, loc)) {
-            if (max_messages_ != 0 && seen_ >= max_messages_) break;
-            ++seen_;
-            const std::uint64_t ts = itch::detail::read_header(rec.data).timestamp;
-            drain(ts, false);
-            const std::size_t slot =
-                loc == target ? 0
-                              : 1 + static_cast<std::size_t>(
-                                        std::find(index.begin(), index.end(), loc) - index.begin());
-            now_ = ts;
-            if (slot == 0) exchange_event(rec.data, rec.len, ts);
-            if (rec.len > sizeof(Md::msg)) throw lobiq::Error(lobiq::Layer::Backtest, "message too long");
-            Md m{rec.seq, slot, static_cast<std::uint8_t>(rec.len), {}};
-            std::memcpy(m.msg, rec.data, rec.len);
-            md_.push_back(m);
-            q_.push(ts + c_.market_data_ns, engine::Kind::MarketData, md_id_++);
-            if (ts >= c_.end_ns) break;
-        }
-        drain(~0ull, true);
+        // One branch per run, not per message: the hot loop is instantiated twice and
+        // the timing-free copy carries no sample at all.
+        if (st_)
+            run_loop<true>(rd, target, index);
+        else
+            run_loop<false>(rd, target, index);
         acct_.flush();
         sum_.total = acct_.total_pnl();
         sum_.spread = acct_.spread_capture();
@@ -186,8 +171,36 @@ class Backtest {
         engine::NewOrder order;
     };
 
+    // The message loop, instantiated with and without the stage timers.
+    template <bool Timing>
+    void run_loop(data::MergedReader& rd, std::uint16_t target,
+                  const std::vector<std::uint16_t>& index) {
+        data::Record rec{};
+        std::uint16_t loc;
+        while (rd.next(rec, loc)) {
+            if (max_messages_ != 0 && seen_ >= max_messages_) break;
+            ++seen_;
+            const std::uint64_t ts = itch::detail::read_header(rec.data).timestamp;
+            drain<Timing>(ts, false);
+            const std::size_t slot =
+                loc == target ? 0
+                              : 1 + static_cast<std::size_t>(
+                                        std::find(index.begin(), index.end(), loc) - index.begin());
+            now_ = ts;
+            if (slot == 0) exchange_event<Timing>(rec.data, rec.len, ts);
+            if (rec.len > sizeof(Md::msg)) throw lobiq::Error(lobiq::Layer::Backtest, "message too long");
+            Md m{rec.seq, slot, static_cast<std::uint8_t>(rec.len), {}};
+            std::memcpy(m.msg, rec.data, rec.len);
+            md_.push_back(m);
+            q_.push(ts + c_.market_data_ns, engine::Kind::MarketData, md_id_++);
+            if (ts >= c_.end_ns) break;
+        }
+        drain<Timing>(~0ull, true);
+    }
+
+    template <bool Timing>
     void exchange_event(const std::uint8_t* msg, std::size_t len, std::uint64_t ts) {
-        StageSample sample(st_, Stage::ParseBook);
+        Sample<Timing> sample(st_, Stage::ParseBook);
         x_.on_itch(msg, len, [&](const engine::Event& e) { on_exchange(e, ts); });
         mark(ts);
         ++sum_.events;
@@ -248,6 +261,7 @@ class Backtest {
         q_.push(ts + c_.order_entry_ns, engine::Kind::Report, rep_id_++);
     }
 
+    template <bool Timing>
     void drain(std::uint64_t until, bool all) {
         engine::Timed t;
         while (q_.peek(t) && (all || t.time < until)) {
@@ -255,7 +269,7 @@ class Backtest {
             now_ = std::max(now_, t.time);
             switch (t.kind()) {
                 case engine::Kind::MarketData:
-                    market_data(t.payload, t.time);
+                    market_data<Timing>(t.payload, t.time);
                     break;
                 case engine::Kind::OrderArrival:
                     arrive(t.payload, t.time);
@@ -269,12 +283,13 @@ class Backtest {
         }
     }
 
+    template <bool Timing>
     void market_data(std::uint32_t id, std::uint64_t now) {
         const Md& m = md_[id - md_done_];
         const std::size_t slot = m.slot;
         bool changed;
         {
-            StageSample sample(st_, Stage::ParseBook);
+            Sample<Timing> sample(st_, Stage::ParseBook);
             changed = mf_->on_itch(slot, m.msg, m.len, m.seq);
         }
         if (slot == 0 && (m.msg[0] == 'A' || m.msg[0] == 'F'))
@@ -284,7 +299,7 @@ class Backtest {
         ++md_done_;
         if (!changed || slot != 0) return;
         {
-            StageSample sample(st_, Stage::Oms);
+            Sample<Timing> sample(st_, Stage::Oms);
             queue_positions(mf_->book(0));
         }
         const bool quoting = now >= c_.start_ns && now < c_.stop_ns && !risk_.killed();
@@ -296,14 +311,14 @@ class Backtest {
         // the run is frozen, and what is left working is left to settle.
         if (now >= c_.start_ns && now < c_.end_ns && !risk_.killed()) {
             {
-                StageSample sample(st_, Stage::Signal);
+                Sample<Timing> sample(st_, Stage::Signal);
                 mf_->row(0, mf_->last_event().ts, row_.data());
                 if (quoting)
                     s_.decide(v, d);
                 else
                     flatten(v, d);
             }
-            StageSample sample(st_, Stage::Oms);
+            Sample<Timing> sample(st_, Stage::Oms);
             act(v, d);
         }
     }

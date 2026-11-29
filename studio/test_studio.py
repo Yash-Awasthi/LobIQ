@@ -112,6 +112,9 @@ else:
     write_stubs()
     os.environ["LOBIQ_BIN"] = STUB
 os.environ["LOBIQ_DATA"] = DATA
+# The tools a normal run uses, real or stub. The restart case hands this to the fresh process it
+# starts: the per-case stubs in setUp are endless by design, so inheriting those would never finish.
+SUITE_BIN = os.environ["LOBIQ_BIN"]
 # The lifecycle set, built either way: the same stubs with the tool `lobiq demo` reaches first made
 # endless. It is a plain child of all.sh, so stopping the shell alone leaves it running with the pipe.
 write_stub_set(SLOW, endless="itch_backtest")
@@ -590,6 +593,7 @@ end = time.time() + 60
 while job.rc is None and time.time() < end:
     time.sleep(0.05)
 print(json.dumps({{"jobs": jobs, "next": next_id, "new_id": job.id, "new_rc": job.rc,
+                  "new_lines": job.lines[:6],
                   "opened": opened, "index": server.INDEX}}))
 '''
 
@@ -634,7 +638,9 @@ print(json.dumps({{"jobs": len(server.JOBS), "renamed": os.path.isfile(server.IN
         self.fail(f"job {jid} did not finish")
 
     def fresh(self, code):
-        env = dict(os.environ, LOBIQ_BIN=STUB)
+        # The same tools a normal run uses: under ctest the suite is given the build's bin directory and
+        # the stub set is never written, so forcing STUB here would start the run against an empty one.
+        env = dict(os.environ, LOBIQ_BIN=SUITE_BIN)
         r = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, timeout=180)
         self.assertEqual(r.returncode, 0, r.stderr[-2000:])
         lines = [l for l in r.stdout.splitlines() if l.startswith("{")]
@@ -699,11 +705,14 @@ print(json.dumps({{"jobs": len(server.JOBS), "renamed": os.path.isfile(server.IN
             self.assertEqual(v["stopped"], "cancelled")
             self.assertEqual(v["args"], recs[i]["args"])
             self.assertEqual(v["report"], "/files/reports/paper-queue")
-        self.assertEqual(seen["opened"], {str(i): 200 for i in ids})
+        # The index is shared with the earlier cases in this process, so only these two ids are this
+        # test's to pin: a restored record has to list the run and open the report it names.
+        self.assertEqual({k: v for k, v in seen["opened"].items() if k in {str(i) for i in ids}},
+                         {str(i): 200 for i in ids})
         top = max(int(k) for k in seen["jobs"])
         self.assertEqual(seen["next"], top + 1)
         self.assertGreater(seen["new_id"], max(ids))
-        self.assertEqual(seen["new_rc"], 0)
+        self.assertEqual(seen["new_rc"], 0, seen.get("new_lines"))
 
         # A corrupt index is renamed once, and the server still starts.
         with open(server.INDEX, "w", encoding="utf-8") as f:

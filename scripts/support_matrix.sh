@@ -5,7 +5,7 @@
 #   scripts/support_matrix.sh [--check]   default: --check
 #   scripts/support_matrix.sh -h|--help
 #
-# Reads the build and windows jobs in .github/workflows/ci.yml and the
+# Reads the build job in .github/workflows/ci.yml and the
 # "### Support matrix" table in README.md. Both sides are reduced to one
 # line per OS/compiler/preset triple:
 #
@@ -104,14 +104,6 @@ NR == FNR {
                 row_preset[nrows] = p
             }
         }
-    } else if (job == "windows") {
-        if ($0 ~ /^    runs-on:/) {
-            v = $0
-            sub(/^    runs-on:[ \t]*/, "", v)
-            gsub(/["\047]/, "", v)
-            win_runs = trim(v)
-        }
-        if ($0 ~ /cmake --preset release/) { win_preset = "release" }
     }
     next
 }
@@ -144,14 +136,9 @@ END {
         print "support_matrix: cannot parse the build matrix in .github/workflows/ci.yml" > "/dev/stderr"
         exit 2
     }
-    if (win_runs == "" || win_preset == "") {
-        print "support_matrix: cannot parse the windows job in .github/workflows/ci.yml" > "/dev/stderr"
-        exit 2
-    }
     for (i = 1; i <= nrows; i++) {
         ci[build_runs "|" row_name[i] "|" row_preset[i]] = 1
     }
-    ci[win_runs "|msvc|" win_preset] = 1
 
     nk = 0
     for (t in ci) { keys[++nk] = t }

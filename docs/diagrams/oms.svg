@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="578" height="592" viewBox="0 0 578 592" role="img" aria-label="The OMS: source-level structure">
+<svg xmlns="http://www.w3.org/2000/svg" width="1118" height="472" viewBox="0 0 1118 472" role="img" aria-label="The OMS: source-level structure">
 <title>The OMS: source-level structure</title>
 <style>
 .title{font:600 17px system-ui,-apple-system,'Segoe UI',sans-serif;fill:#111827}
@@ -11,46 +11,55 @@
 .edge{fill:none;stroke:#9aa3b2;stroke-width:1.1}
 </style>
 <defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#9aa3b2"/></marker></defs>
-<rect width="578" height="592" fill="#ffffff"/>
+<rect width="1118" height="472" fill="#ffffff"/>
 <text x="34" y="34" class="title">The OMS: source-level structure</text>
 <text x="34" y="56" class="sub">src/exec/oms.hpp: the order state machine, the order record, and what it includes.</text>
 <text x="34" y="73" class="sub">Solid: the subsystem header. Dashed: the first-party headers it includes directly.</text>
-<path class="edge" d="M154 384 C154 414 154 460 154 490" marker-end="url(#arrow)"/>
-<path class="edge" d="M154 216 C154 246 154 260 154 290" marker-end="url(#arrow)"/>
-<path class="edge" d="M154 216 C154 246 154 460 154 490" marker-end="url(#arrow)"/>
-<path class="edge" d="M154 216 C154 246 424 260 424 290" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 400 C154 430 424 276 424 306" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 368 C694 398 154 76 154 106" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 232 C154 262 154 276 154 306" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 232 C154 262 424 276 424 306" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 232 C154 262 694 276 694 306" marker-end="url(#arrow)"/>
+<path class="edge" d="M154 232 C154 262 964 276 964 306" marker-end="url(#arrow)"/>
 <g>
-<rect class="ext" x="34" y="290" width="240" height="94" rx="7"/>
-<text x="46" y="306" class="fname">id_map.hpp</text>
-<text x="46" y="324" class="chip">struct IdProbe</text>
-<text x="46" y="340" class="chip">struct Slot</text>
-<text x="46" y="356" class="chip">class Table</text>
-<text x="46" y="372" class="chip">class LinearMap</text>
+<rect class="ext" x="34" y="306" width="240" height="94" rx="7"/>
+<text x="46" y="322" class="fname">id_map.hpp</text>
+<text x="46" y="340" class="chip">struct IdProbe</text>
+<text x="46" y="356" class="chip">struct Slot</text>
+<text x="46" y="372" class="chip">class Table</text>
+<text x="46" y="388" class="chip">class LinearMap</text>
 </g>
 <g>
-<rect class="ext" x="34" y="490" width="240" height="62" rx="7"/>
-<text x="46" y="506" class="fname">pool.hpp</text>
-<text x="46" y="524" class="chip">struct PoolStats</text>
-<text x="46" y="540" class="chip">class Pool</text>
+<rect class="ext" x="304" y="306" width="240" height="62" rx="7"/>
+<text x="316" y="322" class="fname">pool.hpp</text>
+<text x="316" y="340" class="chip">struct PoolStats</text>
+<text x="316" y="356" class="chip">class Pool</text>
 </g>
 <g>
-<rect class="own" x="34" y="106" width="240" height="110" rx="7"/>
+<rect class="ext" x="574" y="306" width="240" height="62" rx="7"/>
+<text x="586" y="322" class="fname">invariants.hpp</text>
+<text x="586" y="340" class="chip">enum class InvariantScope</text>
+<text x="586" y="356" class="chip">struct Violation</text>
+</g>
+<g>
+<rect class="own" x="34" y="106" width="240" height="126" rx="7"/>
 <text x="46" y="122" class="fname">oms.hpp</text>
-<text x="46" y="140" class="chip">enum class OrdState</text>
-<text x="46" y="156" class="chip">enum class OrdEvent</text>
-<text x="46" y="172" class="chip">struct Order</text>
-<text x="46" y="188" class="chip">struct OmsConfig</text>
-<text x="46" y="204" class="chip">class Oms</text>
+<text x="46" y="140" class="chip">class Oms</text>
+<text x="46" y="156" class="chip">enum class OrdState</text>
+<text x="46" y="172" class="chip">enum class OrdEvent</text>
+<text x="46" y="188" class="chip">struct Order</text>
+<text x="46" y="204" class="chip">struct OmsConfig</text>
+<text x="46" y="220" class="chip">class Oms</text>
 </g>
 <g>
-<rect class="ext" x="304" y="290" width="240" height="126" rx="7"/>
-<text x="316" y="306" class="fname">risk.hpp</text>
-<text x="316" y="324" class="chip">enum class Reject</text>
-<text x="316" y="340" class="chip">enum class KillReason</text>
-<text x="316" y="356" class="chip">struct RiskLimits</text>
-<text x="316" y="372" class="chip">struct MarketView</text>
-<text x="316" y="388" class="chip">class Exposure</text>
-<text x="316" y="404" class="chip">class Risk</text>
+<rect class="ext" x="844" y="306" width="240" height="126" rx="7"/>
+<text x="856" y="322" class="fname">risk.hpp</text>
+<text x="856" y="340" class="chip">enum class Reject</text>
+<text x="856" y="356" class="chip">enum class KillReason</text>
+<text x="856" y="372" class="chip">struct RiskLimits</text>
+<text x="856" y="388" class="chip">struct MarketView</text>
+<text x="856" y="404" class="chip">class Exposure</text>
+<text x="856" y="420" class="chip">class Risk</text>
 </g>
-<text x="34" y="576" class="foot">Generated by scripts/diagrams.sh --write: 4 files, 17 declarations, 4 include edges.</text>
+<text x="34" y="456" class="foot">Generated by scripts/diagrams.sh --write: 5 files, 20 declarations, 6 include edges.</text>
 </svg>

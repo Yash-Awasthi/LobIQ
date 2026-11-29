@@ -21,10 +21,10 @@
 <path class="edge" d="M154 265 C154 295 694 309 694 339" marker-end="url(#arrow)"/>
 <path class="edge" d="M154 697 C154 727 154 741 154 771" marker-end="url(#arrow)"/>
 <path class="edge" d="M154 697 C154 727 424 741 424 771" marker-end="url(#arrow)"/>
-<path class="edge" d="M694 433 C694 463 154 525 154 555" marker-end="url(#arrow)"/>
-<path class="edge" d="M694 433 C694 463 154 741 154 771" marker-end="url(#arrow)"/>
-<path class="edge" d="M694 433 C694 463 424 525 424 555" marker-end="url(#arrow)"/>
-<path class="edge" d="M694 433 C694 463 424 741 424 771" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 481 C694 511 154 525 154 555" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 481 C694 511 154 741 154 771" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 481 C694 511 424 525 424 555" marker-end="url(#arrow)"/>
+<path class="edge" d="M694 481 C694 511 424 741 424 771" marker-end="url(#arrow)"/>
 <g>
 <rect class="own" x="34" y="339" width="240" height="94" rx="7"/>
 <text x="46" y="355" class="fname">catalog.json</text>
@@ -48,12 +48,12 @@
 <rect class="own" x="34" y="123" width="240" height="142" rx="7"/>
 <text x="46" y="139" class="fname">server.py</text>
 <text x="46" y="157" class="chip">class BadRequest</text>
-<text x="46" y="173" class="chip">class Busy</text>
-<text x="46" y="189" class="chip">class ReaderGone</text>
-<text x="46" y="205" class="chip">class Job</text>
-<text x="46" y="221" class="chip">class Handler</text>
-<text x="46" y="237" class="chip">def field</text>
-<text x="46" y="253" class="chip">+33 more</text>
+<text x="46" y="173" class="chip">class Conflict</text>
+<text x="46" y="189" class="chip">class StoreError</text>
+<text x="46" y="205" class="chip">class BundleRefused</text>
+<text x="46" y="221" class="chip">class Busy</text>
+<text x="46" y="237" class="chip">class ReaderGone</text>
+<text x="46" y="253" class="chip">+62 more</text>
 </g>
 <g>
 <rect class="own" x="34" y="555" width="240" height="142" rx="7"/>
@@ -63,16 +63,19 @@
 <text x="46" y="621" class="chip">const bytes</text>
 <text x="46" y="637" class="chip">const lines</text>
 <text x="46" y="653" class="chip">const sign</text>
-<text x="46" y="669" class="chip">const SNAP</text>
-<text x="46" y="685" class="chip">+33 more</text>
+<text x="46" y="669" class="chip">const setState</text>
+<text x="46" y="685" class="chip">+45 more</text>
 </g>
 <g>
-<rect class="own" x="574" y="339" width="240" height="94" rx="7"/>
+<rect class="own" x="574" y="339" width="240" height="142" rx="7"/>
 <text x="586" y="355" class="fname">index.html</text>
 <text x="586" y="373" class="chip">loads static/style.css</text>
-<text x="586" y="389" class="chip">loads static/viz.js</text>
-<text x="586" y="405" class="chip">loads static/models.js</text>
-<text x="586" y="421" class="chip">loads static/app.js</text>
+<text x="586" y="389" class="chip">loads static/tables.css</text>
+<text x="586" y="405" class="chip">loads static/viz.js</text>
+<text x="586" y="421" class="chip">loads static/models.js</text>
+<text x="586" y="437" class="chip">loads static/ui.js</text>
+<text x="586" y="453" class="chip">loads static/tables.js</text>
+<text x="586" y="469" class="chip">+1 more</text>
 </g>
 <g>
 <rect class="own" x="34" y="771" width="240" height="46" rx="7"/>

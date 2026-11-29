@@ -42,7 +42,7 @@ Terse reference docs; ids are stable, cite them in commits and code comments whe
 | File | Title | Lines |
 |---|---|---|
 | ARCH.md | Architecture | 61 |
-| DECISIONS.md | Decisions | 66 |
+| DECISIONS.md | Decisions | 75 |
 | DESIGN.md | Design | 137 |
 | DIAGRAMS.md | Diagrams | 32 |
 | ENDIAN.md | Endianness and alignment | 69 |

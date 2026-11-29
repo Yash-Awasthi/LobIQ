@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
+#include <type_traits>
 
 #include "core/histogram.hpp"
 
@@ -61,6 +62,15 @@ class StageSample {
     Stage s_;
     std::chrono::steady_clock::time_point t0_{};
 };
+
+// An empty stand-in: a run without --stages must not pay a branch or a clock
+// read per message, so the off path is chosen at compile time, not at run time.
+struct NullSample {
+    NullSample(StageTimers*, Stage) {}
+};
+
+template <bool On>
+using Sample = std::conditional_t<On, StageSample, NullSample>;
 
 // Empty back-to-back clock reads: what one sample costs before any work is in it.
 inline void measure_clock_floor(Histogram& h, std::uint64_t samples = 10'000'000) {
