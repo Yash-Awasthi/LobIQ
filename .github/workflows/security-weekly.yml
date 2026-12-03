@@ -50,6 +50,7 @@ jobs:
         run: scripts/deps_scan.sh --image lobiq:ci | tee -a "$GITHUB_STEP_SUMMARY"
       - name: no secret in the tree or in the history
         run: |
-          curl -sSfL https://github.com/gitleaks/gitleaks/releases/latest/download/gitleaks_linux_x64.tar.gz |
+          tag=$(curl -sSfL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -r .tag_name)
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${tag#v}_linux_x64.tar.gz" |
             sudo tar -xz -C /usr/local/bin gitleaks
           gitleaks detect --no-banner --redact --config .gitleaks.toml

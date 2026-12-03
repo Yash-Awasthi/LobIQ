@@ -125,5 +125,6 @@ jobs:
             echo "stored day: $store" | tee -a "$GITHUB_STEP_SUMMARY"
           fi
           CHECK_EVERY=1000 scripts/diff_books.sh "$store" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "STORE=$store" >> "$GITHUB_ENV"
       - name: the profile-guided record is current
-        run: scripts/pgo_gain.sh --check
+        run: scripts/pgo_gain.sh "$STORE" --check
