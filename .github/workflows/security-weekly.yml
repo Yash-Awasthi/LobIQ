@@ -53,4 +53,4 @@ jobs:
           tag=$(curl -sSfL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | jq -r .tag_name)
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/${tag}/gitleaks_${tag#v}_linux_x64.tar.gz" |
             sudo tar -xz -C /usr/local/bin gitleaks
-          gitleaks detect --no-banner --redact --config .gitleaks.toml
+          gitleaks detect --no-banner --redact
